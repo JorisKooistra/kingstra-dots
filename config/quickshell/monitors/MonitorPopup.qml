@@ -60,6 +60,51 @@ Item {
         id: monitorsModel
     }
 
+    // Logische maat van een scherm: pixels gedeeld door de schaal, en bij een
+    // gekanteld scherm (transform 1/3/5/7) zijn breedte en hoogte gewisseld.
+    function logW(m) {
+        let turned = m.transform !== undefined && (m.transform % 2) === 1;
+        return (turned ? m.resH : m.resW) / (m.sysScale > 0 ? m.sysScale : 1);
+    }
+    function logH(m) {
+        let turned = m.transform !== undefined && (m.transform % 2) === 1;
+        return (turned ? m.resW : m.resH) / (m.sysScale > 0 ? m.sysScale : 1);
+    }
+
+    // Hyprland accepteert alleen een schaal die het scherm in hele pixels
+    // deelt (stappen van 1/120). Zoek de dichtstbijzijnde nette waarde, zodat
+    // Hyprland niet zelf iets anders kiest dan wat je aanklikte.
+    function cleanScale(w, h, wanted) {
+        if (!(w > 0 && h > 0)) return wanted;
+        let base = Math.round(wanted * 120);
+        for (let d = 0; d <= 60; d++) {
+            for (let sign = -1; sign <= 1; sign += 2) {
+                let cand = (base + sign * d) / 120;
+                if (cand < 0.5) continue;
+                let lw = w / cand, lh = h / cand;
+                if (Math.abs(lw - Math.round(lw)) < 0.01 && Math.abs(lh - Math.round(lh)) < 0.01)
+                    return Math.round(cand * 1000000) / 1000000;
+                if (d === 0) break;
+            }
+        }
+        return wanted;
+    }
+
+    // Kanteling en spiegelen die al op een scherm staan, blijven bij Toepassen
+    // bewaard (anders zette Super+O een gekanteld scherm weer liggend).
+    function ruleExtras(m) {
+        let out = "";
+        if (m.transform !== undefined && m.transform > 0) out += ",transform," + m.transform;
+        if (m.mirror !== undefined && m.mirror !== "") out += ",mirror," + m.mirror;
+        return out;
+    }
+
+    readonly property var scaleChoices: [1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0]
+    readonly property real activeScale: {
+        if (monitorsModel.count === 0 || window.activeEditIndex >= monitorsModel.count) return 1.0;
+        return monitorsModel.get(window.activeEditIndex).sysScale;
+    }
+
     // Gekoppelde machine (kingstra koppel) als extra, versleepbaar "scherm".
     // Wordt nooit aan Hyprland doorgegeven; Toepassen zet alleen de kant.
     readonly property string koppelScript: Quickshell.env("HOME") + "/.local/bin/kingstra-koppel"
@@ -81,8 +126,8 @@ Item {
                 let minX = 999999, minY = 999999, maxX = -999999, maxY = -999999;
                 for (let i = 0; i < realCount; i++) {
                     let m = monitorsModel.get(i);
-                    let w = (m.resW / m.sysScale) * window.uiScale;
-                    let h = (m.resH / m.sysScale) * window.uiScale;
+                    let w = window.logW(m) * window.uiScale;
+                    let h = window.logH(m) * window.uiScale;
                     minX = Math.min(minX, m.uiX); minY = Math.min(minY, m.uiY);
                     maxX = Math.max(maxX, m.uiX + w); maxY = Math.max(maxY, m.uiY + h);
                 }
@@ -98,7 +143,7 @@ Item {
                 let label = String(k.label || k.host);
                 monitorsModel.append({
                     name: label === "pc" ? "PC" : label.charAt(0).toUpperCase() + label.slice(1),
-                    resW: rw, resH: rh, sysScale: 1.0, rate: "0",
+                    resW: rw, resH: rh, sysScale: 1.0, rate: "0", transform: 0, mirror: "",
                     uiX: x, uiY: y, remote: true
                 });
             }
@@ -157,8 +202,8 @@ Item {
         for (let i = 0; i < monitorsModel.count; i++) {
             if (i === skipIdx) continue;
             let m = monitorsModel.get(i);
-            let mW = (m.resW / m.sysScale) * window.uiScale;
-            let mH = (m.resH / m.sysScale) * window.uiScale;
+            let mW = window.logW(m) * window.uiScale;
+            let mH = window.logH(m) * window.uiScale;
             if (isOverlapping(x, y, w, h, m.uiX, m.uiY, mW, mH)) return true;
         }
         return false;
@@ -205,8 +250,8 @@ Item {
         
         let mIdx = window.activeEditIndex;
         let mModel = monitorsModel.get(mIdx);
-        let mW = (mModel.resW / mModel.sysScale) * window.uiScale;
-        let mH = (mModel.resH / mModel.sysScale) * window.uiScale;
+        let mW = window.logW(mModel) * window.uiScale;
+        let mH = window.logH(mModel) * window.uiScale;
 
         let bestX = mModel.uiX;
         let bestY = mModel.uiY;
@@ -216,8 +261,8 @@ Item {
         for (let i = 0; i < monitorsModel.count; i++) {
             if (i === mIdx) continue;
             let sModel = monitorsModel.get(i);
-            let sW = (sModel.resW / sModel.sysScale) * window.uiScale;
-            let sH = (sModel.resH / sModel.sysScale) * window.uiScale;
+            let sW = window.logW(sModel) * window.uiScale;
+            let sH = window.logH(sModel) * window.uiScale;
             
             let snapped = window.getPerimeterSnap(
                 mModel.uiX, mModel.uiY,
@@ -278,6 +323,8 @@ Item {
                             resW: data[i].width,
                             resH: data[i].height,
                             sysScale: scl,
+                            transform: data[i].transform !== undefined ? data[i].transform : 0,
+                            mirror: (data[i].mirrorOf && data[i].mirrorOf !== "none") ? String(data[i].mirrorOf) : "",
                             rate: Math.round(data[i].refreshRate).toString(),
                             uiX: normalizedX,
                             uiY: normalizedY,
@@ -501,7 +548,7 @@ Item {
                                                 font.family: ThemeConfig.textFont
                                                 font.pixelSize: window.s(12)
                                                 color: window.subtext0
-                                                text: window.currentSimW + "x" + window.currentSimH + " @ " + (monitorsModel.count > 0 ? monitorsModel.get(0).rate : "60") + "Hz" 
+                                                text: window.currentSimW + "x" + window.currentSimH + " @ " + (monitorsModel.count > 0 ? monitorsModel.get(0).rate : "60") + "Hz · " + Math.round(window.activeScale * 100) + "%" 
                                             }
                                         }
                                     }
@@ -543,8 +590,8 @@ Item {
                             
                             for (let i = 0; i < monitorsModel.count; i++) {
                                 let m = monitorsModel.get(i);
-                                let w = (m.resW / m.sysScale) * window.uiScale;
-                                let h = (m.resH / m.sysScale) * window.uiScale;
+                                let w = window.logW(m) * window.uiScale;
+                                let h = window.logH(m) * window.uiScale;
                                 
                                 minX = Math.min(minX, m.uiX);
                                 minY = Math.min(minY, m.uiY);
@@ -564,7 +611,7 @@ Item {
                             
                             for (let i = 0; i < monitorsModel.count; i++) {
                                 let m = monitorsModel.get(i);
-                                let w = (m.resW / m.sysScale) * window.uiScale;
+                                let w = window.logW(m) * window.uiScale;
                                 
                                 minX = Math.min(minX, m.uiX);
                                 maxX = Math.max(maxX, m.uiX + w);
@@ -580,7 +627,7 @@ Item {
                             
                             for (let i = 0; i < monitorsModel.count; i++) {
                                 let m = monitorsModel.get(i);
-                                let h = (m.resH / m.sysScale) * window.uiScale;
+                                let h = window.logH(m) * window.uiScale;
                                 
                                 minY = Math.min(minY, m.uiY);
                                 maxY = Math.max(maxY, m.uiY + h);
@@ -615,8 +662,8 @@ Item {
                                         x: model.uiX
                                         y: model.uiY
                                         
-                                        width: (model.resW / model.sysScale) * window.uiScale
-                                        height: (model.resH / model.sysScale) * window.uiScale
+                                        width: window.logW(model) * window.uiScale
+                                        height: window.logH(model) * window.uiScale
                                         
                                         radius: 8
                                         color: isActive ? window.surface1 : window.crust
@@ -665,7 +712,7 @@ Item {
                                                     font.family: ThemeConfig.textFont
                                                     font.pixelSize: 10
                                                     color: window.subtext0
-                                                    text: model.remote ? "gekoppeld · sleep om te verplaatsen" : model.resW + "x" + model.resH + " @ " + model.rate + "Hz" 
+                                                    text: model.remote ? "gekoppeld · sleep om te verplaatsen" : model.resW + "x" + model.resH + " @ " + model.rate + "Hz · " + Math.round(model.sysScale * 100) + "%" 
                                                 }
                                             }
                                         }
@@ -705,8 +752,8 @@ Item {
                                                     for (let j = 0; j < monitorsModel.count; j++) {
                                                         if (j === index) continue;
                                                         let sModel = monitorsModel.get(j);
-                                                        let sW = (sModel.resW / sModel.sysScale) * window.uiScale;
-                                                        let sH = (sModel.resH / sModel.sysScale) * window.uiScale;
+                                                        let sW = window.logW(sModel) * window.uiScale;
+                                                        let sH = window.logH(sModel) * window.uiScale;
                                                         
                                                         boundMinX = Math.min(boundMinX, sModel.uiX - mW - padding);
                                                         boundMinY = Math.min(boundMinY, sModel.uiY - mH - padding);
@@ -725,8 +772,8 @@ Item {
                                                     for (let j = 0; j < monitorsModel.count; j++) {
                                                         if (j === index) continue;
                                                         let sModel = monitorsModel.get(j);
-                                                        let sW = (sModel.resW / sModel.sysScale) * window.uiScale;
-                                                        let sH = (sModel.resH / sModel.sysScale) * window.uiScale;
+                                                        let sW = window.logW(sModel) * window.uiScale;
+                                                        let sH = window.logH(sModel) * window.uiScale;
                                                         
                                                         let snapped = window.getPerimeterSnap(
                                                             ghostDrag.x, ghostDrag.y,
@@ -771,7 +818,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter 
                 anchors.leftMargin: window.s(10)
                 anchors.rightMargin: window.s(30)
-                height: window.s(310)
+                height: window.s(390)
 
                 opacity: window.introProgress
                 transform: Translate { y: window.uiYOffset }
@@ -887,6 +934,8 @@ Item {
                                             window.selectedResAccent = accentColor;
                                             monitorsModel.setProperty(window.activeEditIndex, "resW", modelData.resW);
                                             monitorsModel.setProperty(window.activeEditIndex, "resH", modelData.resH);
+                                            monitorsModel.setProperty(window.activeEditIndex, "sysScale",
+                                                window.cleanScale(modelData.resW, modelData.resH, window.activeScale));
                                             delayedLayoutUpdate.restart();
                                         }
                                     }
@@ -895,7 +944,101 @@ Item {
                         }
                     }
 
-                    Item { Layout.preferredHeight: window.s(15) } 
+                    // --- SCHAAL (ZOOM) PER SCHERM ---
+                    // Groter = alles (tekst, vensters, bar) groter op dit scherm.
+                    // Handig op een groot presentatiebord of tv.
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.topMargin: window.s(4)
+                        spacing: window.s(6)
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: window.s(4)
+                            spacing: window.s(6)
+                            Text {
+                                font.family: ThemeConfig.iconFont
+                                font.pixelSize: window.s(14)
+                                color: window.selectedResAccent
+                                text: "󰍉"
+                                Behavior on color { ColorAnimation { duration: ThemeConfig.duration(200) } }
+                            }
+                            Text {
+                                font.family: ThemeConfig.textFont
+                                font.weight: Font.Bold
+                                font.pixelSize: window.s(13)
+                                color: window.text
+                                text: "Schaal"
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                font.family: ThemeConfig.textFont
+                                font.pixelSize: window.s(11)
+                                color: window.overlay0
+                                elide: Text.ElideRight
+                                text: window.activeIsRemote ? "niet voor een gekoppelde machine"
+                                    : "groter = beter leesbaar op een groot scherm"
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: window.s(6)
+
+                            Repeater {
+                                model: window.scaleChoices
+
+                                delegate: Rectangle {
+                                    id: scaleChip
+                                    readonly property var activeMon: (monitorsModel.count > 0 && window.activeEditIndex < monitorsModel.count)
+                                        ? monitorsModel.get(window.activeEditIndex) : null
+                                    readonly property real realScale: activeMon
+                                        ? window.cleanScale(activeMon.resW, activeMon.resH, modelData) : modelData
+                                    readonly property bool isSel: activeMon !== null
+                                        && Math.abs(window.activeScale - realScale) < 0.02
+                                    property color accentColor: window.selectedResAccent
+
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: window.s(36)
+                                    radius: window.s(10)
+                                    opacity: window.activeIsRemote ? 0.4 : 1.0
+                                    color: isSel ? Qt.alpha(accentColor, 0.15) : (scaleChipMa.containsMouse ? window.surface0 : window.mantle)
+                                    border.color: isSel ? accentColor : (scaleChipMa.containsMouse ? window.surface1 : "transparent")
+                                    border.width: isSel ? 2 : 1
+
+                                    Behavior on color { ColorAnimation { duration: ThemeConfig.duration(200) } }
+                                    Behavior on border.color { ColorAnimation { duration: ThemeConfig.duration(200) } }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        font.family: ThemeConfig.textFont
+                                        font.weight: scaleChip.isSel ? Font.Black : Font.Bold
+                                        font.pixelSize: window.s(12)
+                                        color: scaleChip.isSel ? scaleChip.accentColor : window.text
+                                        text: Math.round(scaleChip.realScale * 100) + "%"
+                                        Behavior on color { ColorAnimation { duration: ThemeConfig.duration(200) } }
+                                    }
+
+                                    scale: scaleChipMa.pressed ? 0.94 : 1.0
+                                    Behavior on scale { NumberAnimation { duration: ThemeConfig.duration(150); easing.type: Easing.OutSine } }
+
+                                    MouseArea {
+                                        id: scaleChipMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (scaleChip.activeMon === null || window.activeIsRemote) return;
+                                            monitorsModel.setProperty(window.activeEditIndex, "sysScale", scaleChip.realScale);
+                                            delayedLayoutUpdate.restart();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Item { Layout.preferredHeight: window.s(8) } 
 
                     // --- REFRESH RATE SLIDER SECTION ---
                     Item {
@@ -1128,7 +1271,7 @@ Item {
 
                         if (monitorsModel.count === 1) {
                             let mon = monitorsModel.get(0);
-                            let monitorStr = mon.name + "," + mon.resW + "x" + mon.resH + "@" + mon.rate + ",0x0," + mon.sysScale;
+                            let monitorStr = mon.name + "," + mon.resW + "x" + mon.resH + "@" + mon.rate + ",0x0," + mon.sysScale + window.ruleExtras(mon);
                             Quickshell.execDetached([window.monitorApplyScript, monitorStr]);
                         } else {
                             let rects = [];
@@ -1140,14 +1283,14 @@ Item {
                                                    w: m.resW, h: m.resH };
                                     continue;
                                 }
-                                let layoutW = Math.round(m.resW / m.sysScale);
-                                let layoutH = Math.round(m.resH / m.sysScale);
+                                let layoutW = Math.roundwindow.logW(m);
+                                let layoutH = Math.roundwindow.logH(m);
                                 let rawX = m.uiX / window.uiScale;
                                 let rawY = m.uiY / window.uiScale;
                                 rects.push({
                                     x: rawX, y: rawY, w: layoutW, h: layoutH, 
                                     resW: m.resW, resH: m.resH, name: m.name, 
-                                    rate: m.rate, sysScale: m.sysScale
+                                    rate: m.rate, sysScale: m.sysScale, extras: window.ruleExtras(m)
                                 });
                             }
                             
@@ -1208,7 +1351,7 @@ Item {
                                 r.x = Math.round(r.x - finalMinX);
                                 r.y = Math.round(r.y - finalMinY);
                                 
-                                let monitorStr = r.name + "," + r.resW + "x" + r.resH + "@" + r.rate + "," + r.x + "x" + r.y + "," + r.sysScale;
+                                let monitorStr = r.name + "," + r.resW + "x" + r.resH + "@" + r.rate + "," + r.x + "x" + r.y + "," + r.sysScale + r.extras;
                                 applyArgs.push(monitorStr);
                                 summaryString += r.name + " ";
                             }

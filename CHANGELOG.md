@@ -4,6 +4,11 @@ Versions follow `YYYY.MM.N` (year, month, release within that month). The curren
 
 ## Unreleased
 
+### Schaal (zoom) per scherm, voor een groot presentatiebord
+- **Beeldschermen** (tegel in Snelle instellingen) heeft een rij **Schaal**: 100% tot 300% voor het gekozen scherm. Groter maakt alles op dat scherm groter (tekst, vensters, balk), zodat een groot bord of een tv leesbaar wordt. De knoppen kiezen altijd een schaal die Hyprland zonder afronden accepteert (op een 1080p-scherm wordt 175% dan 167%). Wordt per aansluiting onthouden in `monitors-local.lua`.
+- **Sneltoetsen** voor tijdens een presentatie: Super+Ctrl+= groter, Super+Ctrl+- kleiner, Super+Ctrl+0 terug naar 100%, voor het scherm met de focus. Schermen rechts van of onder dat scherm schuiven mee, zodat er geen gat ontstaat. `config/hypr/scripts/display-scale.sh`.
+- **Toepassen in Beeldschermen bewaart nu kanteling en spiegelen.** Eerder schreef Toepassen alleen resolutie, positie en schaal weg, waardoor een staand (gekanteld) scherm weer liggend werd. Ook de schermkaartjes rekenen met de staande maat.
+
 ### Nalooprond ongeteste functies (16 nov)
 - **Helderheid stuurde op de pc het scroll-lock-lampje aan.** Zonder schermverlichting pakte `brightnessctl` het eerste apparaat dat het vond (een toetsenbord-led). Alle plekken (energiepaneel, Snelle instellingen, OSD-toetsen, Schermen, idle-dimmen) vragen nu alleen nog `-c backlight`; zonder verlichting verdwijnt de schuif in plaats van 0% te tonen.
 - **Energiepaneel toonde volume 0% en gedempt**: het paneel volgde de Pipewire-uitgang niet zelf (`PwObjectTracker`), dus de waarden bleven leeg als niets anders in het proces hem volgde.

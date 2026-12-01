@@ -121,6 +121,13 @@ exec(mod .. " + CTRL + R", "hyprctl reload && notify-send -u low 'Hyprland' 'Con
 -- Afsluitmenu in plaats van direct afmelden; Uitloggen staat erin.
 exec(mod .. " + CTRL + backspace", scripts .. "/qs_manager.sh toggle power")
 
+-- Schaal (zoom) van het actieve scherm, voor een groot presentatiebord of tv:
+-- Super+Ctrl+= groter, Super+Ctrl+- kleiner, Super+Ctrl+0 terug naar 100%.
+-- Wordt per aansluiting onthouden (monitors-local.lua).
+exec(mod .. " + CTRL + equal", scripts .. "/display-scale.sh up")
+exec(mod .. " + CTRL + minus", scripts .. "/display-scale.sh down")
+exec(mod .. " + CTRL + 0", scripts .. "/display-scale.sh reset")
+
 -- Applications and shell panels
 exec(mod .. " + Return", "kitty")
 exec(mod .. " + CTRL + Return", scripts .. "/qs_manager.sh toggle launcher")
