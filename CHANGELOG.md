@@ -4,6 +4,9 @@ Versions follow `YYYY.MM.N` (year, month, release within that month). The curren
 
 ## Unreleased
 
+### Super+Ctrl+scrollen (werkvlakzoom) weer terug na bibliotheekupdate
+- Op 26 nov kreeg hyprgraphics een nieuwe soname (.so.5 -> .so.6) en herbouwde Arch Hyprland met dezelfde commit-hash. De zoom-plugin was tegen .so.5 gebouwd, laadde stil niet meer, en dan maakt `binds.lua` de Super+Ctrl+wiel-toetsen niet aan. `kingstra-build-native-zoom` neemt nu de versies van aquamarine, hyprutils, hyprgraphics, hyprlang en hyprcursor op in de bouwsleutel en bouwt opnieuw als een bestaande build een bibliotheek mist (`ldd` "not found").
+
 ### Schaal (zoom) per scherm, voor een groot presentatiebord
 - **Beeldschermen** (tegel in Snelle instellingen) heeft een rij **Schaal**: 100% tot 300% voor het gekozen scherm. Groter maakt alles op dat scherm groter (tekst, vensters, balk), zodat een groot bord of een tv leesbaar wordt. De knoppen kiezen altijd een schaal die Hyprland zonder afronden accepteert (op een 1080p-scherm wordt 175% dan 167%). Wordt per aansluiting onthouden in `monitors-local.lua`.
 - **Sneltoetsen** voor tijdens een presentatie: Super+Ctrl+= groter, Super+Ctrl+- kleiner, Super+Ctrl+0 terug naar 100%, voor het scherm met de focus. Schermen rechts van of onder dat scherm schuiven mee, zodat er geen gat ontstaat. `config/hypr/scripts/display-scale.sh`.

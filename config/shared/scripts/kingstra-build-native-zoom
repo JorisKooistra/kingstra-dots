@@ -32,12 +32,26 @@ else
     digest="$(sha256sum "$patch_file" | cut -d ' ' -f1)"
     revision="$pin"
 fi
+# Arch herbouwt Hyprland soms zonder nieuwe commit (0.57.2-1 -> -2) als een
+# bibliotheek als hyprgraphics een nieuwe soname krijgt. De commit-hash blijft
+# dan gelijk, maar de oude plugin linkt tegen een .so die weg is en laadt stil
+# niet. Neem daarom de versies van de Hyprland-bibliotheken op in de sleutel.
+deps=""
+for lib in aquamarine hyprutils hyprgraphics hyprlang hyprcursor; do
+    deps+="$lib=$(pkg-config --modversion "$lib" 2>/dev/null || echo -);"
+done
+digest="$(printf '%s|%s' "$digest" "$deps" | sha256sum | cut -d ' ' -f1)"
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/kingstra/native-zoom/$revision-$abi-${digest:0:16}"
 binary="$cache/build/libspatialoverview.so"
 mkdir -p "$cache"
 # Serialize concurrent installer/update calls.
 exec 9>"$cache/build.lock"
 flock 9
+# Vangnet: een bestaande build met een ontbrekende bibliotheek opnieuw bouwen.
+if [[ -s "$binary" ]] && command -v ldd >/dev/null && ldd "$binary" 2>/dev/null | grep -q 'not found'; then
+    echo "Native zoom: bestaande build mist een bibliotheek, opnieuw bouwen" >&2
+    rm -rf "$cache/build"
+fi
 if [[ ! -s "$binary" ]]; then
     if "$modern"; then
         mkdir -p "$cache/source"
