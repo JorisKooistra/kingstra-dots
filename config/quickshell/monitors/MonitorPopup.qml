@@ -94,7 +94,8 @@ Item {
     // bewaard (anders zette Super+O een gekanteld scherm weer liggend).
     function ruleExtras(m) {
         let out = "";
-        if (m.transform !== undefined && m.transform > 0) out += ",transform," + m.transform;
+        // Ook 0 meesturen, zodat terugdraaien naar liggend echt bewaard wordt.
+        if (m.transform !== undefined) out += ",transform," + m.transform;
         if (m.mirror !== undefined && m.mirror !== "") out += ",mirror," + m.mirror;
         return out;
     }
@@ -979,6 +980,61 @@ Item {
                                 text: window.activeIsRemote ? "niet voor een gekoppelde machine"
                                     : "groter = beter leesbaar op een groot scherm"
                             }
+
+                            // Draaien: liggend (0°) of staand (90°/270°) en ondersteboven
+                            // (180°). Elke klik draait een kwartslag verder; Toepassen
+                            // bewaart het als transform in monitors-local.lua.
+                            Rectangle {
+                                id: rotateChip
+                                readonly property int curT: (monitorsModel.count > 0 && window.activeEditIndex < monitorsModel.count)
+                                    ? (monitorsModel.get(window.activeEditIndex).transform || 0) : 0
+                                readonly property bool turned: (curT % 4) % 2 === 1
+                                Layout.preferredHeight: window.s(26)
+                                Layout.preferredWidth: rotateRow.implicitWidth + window.s(16)
+                                radius: window.s(8)
+                                opacity: window.activeIsRemote ? 0.4 : 1.0
+                                color: turned ? Qt.alpha(window.selectedResAccent, 0.15) : (rotateMa.containsMouse ? window.surface0 : window.mantle)
+                                border.color: turned ? window.selectedResAccent : (rotateMa.containsMouse ? window.surface1 : "transparent")
+                                border.width: 1
+                                Behavior on color { ColorAnimation { duration: ThemeConfig.duration(200) } }
+
+                                RowLayout {
+                                    id: rotateRow
+                                    anchors.centerIn: parent
+                                    spacing: window.s(4)
+                                    Text {
+                                        font.family: ThemeConfig.iconFont
+                                        font.pixelSize: window.s(13)
+                                        color: rotateChip.turned ? window.selectedResAccent : window.text
+                                        text: "󰑥"
+                                    }
+                                    Text {
+                                        font.family: ThemeConfig.textFont
+                                        font.weight: Font.Bold
+                                        font.pixelSize: window.s(11)
+                                        color: rotateChip.turned ? window.selectedResAccent : window.text
+                                        text: (rotateChip.turned ? "Staand " : "Liggend ") + ((rotateChip.curT % 4) * 90) + "°"
+                                    }
+                                }
+
+                                scale: rotateMa.pressed ? 0.94 : 1.0
+                                Behavior on scale { NumberAnimation { duration: ThemeConfig.duration(150); easing.type: Easing.OutSine } }
+
+                                MouseArea {
+                                    id: rotateMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (monitorsModel.count === 0 || window.activeIsRemote) return;
+                                        let t = rotateChip.curT;
+                                        // Gespiegelde varianten (4-7) blijven gespiegeld.
+                                        let next = (t >= 4 ? 4 : 0) + ((t % 4) + 1) % 4;
+                                        monitorsModel.setProperty(window.activeEditIndex, "transform", next);
+                                        delayedLayoutUpdate.restart();
+                                    }
+                                }
+                            }
                         }
 
                         RowLayout {
@@ -1283,8 +1339,8 @@ Item {
                                                    w: m.resW, h: m.resH };
                                     continue;
                                 }
-                                let layoutW = Math.roundwindow.logW(m);
-                                let layoutH = Math.roundwindow.logH(m);
+                                let layoutW = Math.round(window.logW(m));
+                                let layoutH = Math.round(window.logH(m));
                                 let rawX = m.uiX / window.uiScale;
                                 let rawY = m.uiY / window.uiScale;
                                 rects.push({
