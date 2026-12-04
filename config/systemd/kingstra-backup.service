@@ -6,4 +6,12 @@ Documentation=https://github.com/JorisKooistra/kingstra-dots
 Type=oneshot
 Nice=19
 IOSchedulingClass=idle
+# Niet de pc laten vastlopen terwijl je werkt: weinig CPU-gewicht, en een
+# geheugenplafond zodat restic' leescache niet de werkset van je apps
+# naar swap duwt (piek was 3-4,7 GB per run).
+CPUWeight=20
+IOWeight=20
+MemoryHigh=1G
+MemoryMax=2500M
+Environment=GOMAXPROCS=2 GOGC=50
 ExecStart=%h/.local/bin/kingstra-backup run
