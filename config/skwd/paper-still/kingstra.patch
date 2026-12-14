@@ -386,7 +386,7 @@ index 6a32f93..268d209 100644
          self.surfaces.retain(|s| s.output != output);
      }
 diff --git a/crates/paper/src/transition_paper.rs b/crates/paper/src/transition_paper.rs
-index ef0d863..9c45db0 100644
+index ef0d863..c079c7e 100644
 --- a/crates/paper/src/transition_paper.rs
 +++ b/crates/paper/src/transition_paper.rs
 @@ -1,4 +1,4 @@
@@ -492,7 +492,19 @@ index ef0d863..9c45db0 100644
          self.old_pixels = Vec::new();
          self.new_pixels = Vec::new();
          self.thumbs = Vec::new();
-@@ -701,6 +736,9 @@ impl App {
+@@ -676,6 +711,11 @@ impl App {
+         {
+             return;
+         }
++        // Kingstra: niet per surface op vsync blokkeren. Alle surfaces worden
++        // in één thread na elkaar getekend; met interval 1 wacht elke
++        // eglSwapBuffers op zijn eigen scherm en zakt de overgang op drie
++        // schermen naar een schokkerig tempo. De frame-callbacks pacen al.
++        let _ = EGL.swap_interval(gl_state.egl_display, 0);
+         let mut vao: u32 = 0;
+         unsafe {
+             gl::GenVertexArrays(1, &mut vao);
+@@ -701,6 +741,9 @@ impl App {
              tex_a: None,
              fbo_b: None,
              tex_b: None,
@@ -502,7 +514,7 @@ index ef0d863..9c45db0 100644
          });
      }
  
-@@ -797,7 +835,11 @@ impl App {
+@@ -797,7 +840,11 @@ impl App {
              for t in &gl_state.tex_thumbs {
                  gl::DeleteTextures(1, t);
              }
@@ -514,7 +526,7 @@ index ef0d863..9c45db0 100644
          let _ = gl_state.video_old.take();
  
          let (target_w, target_h) = self
-@@ -806,6 +848,9 @@ impl App {
+@@ -806,6 +853,9 @@ impl App {
              .find(|s| s.width > 0 && s.height > 0)
              .map(|s| (s.width, s.height))
              .unwrap_or((1u32, 1u32));
@@ -524,7 +536,7 @@ index ef0d863..9c45db0 100644
  
          gl_state.tex_old = gl_state.tex_new;
          gl_state.tex_old_fbo = gl_state
-@@ -835,12 +880,12 @@ impl App {
+@@ -835,12 +885,12 @@ impl App {
              let prime_t = Instant::now();
              let (img_w, img_h, img_px) = decode_rgba(&cmd.to)
                  .with_context(|| format!("image decode: {}", cmd.to))?;
@@ -539,7 +551,7 @@ index ef0d863..9c45db0 100644
              let prime_ms = prime_t.elapsed().as_millis() as u64;
              gl_state.tex_new = tex;
              gl_state.tex_new_fbo = Some(fbo);
-@@ -915,6 +960,59 @@ impl App {
+@@ -915,6 +965,59 @@ impl App {
          Ok(())
      }
  
@@ -599,7 +611,7 @@ index ef0d863..9c45db0 100644
      fn render_frame(&mut self, idx: usize) {
          let progress_now = self
              .start_time
-@@ -976,6 +1074,7 @@ impl App {
+@@ -976,6 +1079,7 @@ impl App {
              }
          }
  
@@ -607,7 +619,7 @@ index ef0d863..9c45db0 100644
          let Some(gl_state) = self.gl_state.as_ref() else {
              return;
          };
-@@ -986,6 +1085,8 @@ impl App {
+@@ -986,6 +1090,8 @@ impl App {
          let Some(blitter) = s.blitter.as_ref() else {
              return;
          };
@@ -616,7 +628,7 @@ index ef0d863..9c45db0 100644
          if EGL
              .make_current(
                  gl_state.egl_display,
-@@ -1007,9 +1108,9 @@ impl App {
+@@ -1007,9 +1113,9 @@ impl App {
                      gl::UseProgram(gl_state.program);
                      gl::Uniform1f(gl_state.loc_progress, progress);
                      gl::ActiveTexture(gl::TEXTURE0);
@@ -628,7 +640,7 @@ index ef0d863..9c45db0 100644
                      for (i, t) in gl_state.tex_thumbs.iter().enumerate() {
                          gl::ActiveTexture(gl::TEXTURE2 + i as u32);
                          gl::BindTexture(gl::TEXTURE_2D, *t);
-@@ -1034,9 +1135,9 @@ impl App {
+@@ -1034,9 +1140,9 @@ impl App {
                      gl::UseProgram(gl_state.program);
                      gl::Uniform1f(gl_state.loc_progress, progress);
                      gl::ActiveTexture(gl::TEXTURE0);
@@ -640,7 +652,7 @@ index ef0d863..9c45db0 100644
                      for (i, t) in gl_state.tex_thumbs.iter().enumerate() {
                          gl::ActiveTexture(gl::TEXTURE2 + i as u32);
                          gl::BindTexture(gl::TEXTURE_2D, *t);
-@@ -1486,6 +1587,18 @@ fn fit_texture_to_fbo(
+@@ -1486,6 +1592,18 @@ fn fit_texture_to_fbo(
      (fbo, tex)
  }
  
@@ -659,3 +671,24 @@ index ef0d863..9c45db0 100644
  fn upload_texture(w: u32, h: u32, pixels: &[u8]) -> u32 {
      unsafe {
          let mut tex: u32 = 0;
+@@ -2916,7 +3034,20 @@ void main() {
+ 
+ 
+ 
++// Kingstra: gewone crossfade, rustig en goedkoop (één texture-mix per pixel).
++const KINGSTRA_FADE_FRAG: &str = "#version 330 core
++in vec2 v_uv;
++out vec4 frag;
++uniform sampler2D u_tex_old;
++uniform sampler2D u_tex_new;
++uniform float u_progress;
++void main() {
++    frag = mix(texture(u_tex_old, v_uv), texture(u_tex_new, v_uv), smoothstep(0.0, 1.0, u_progress));
++}
++";
++
+ const SHADER_CATALOG: &[(&str, &str)] = &[
++    ("kingstra-fade", KINGSTRA_FADE_FRAG),
+     ("pixelate", PIXELATE_FRAG),
+     ("iris", IRIS_FRAG),
+     ("liquid-ripple", LIQUID_RIPPLE_FRAG),

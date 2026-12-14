@@ -4,6 +4,11 @@ Versions follow `YYYY.MM.N` (year, month, release within that month). The curren
 
 ## Unreleased
 
+### Wallpaperwissel: rustige fade en vloeiender op drie schermen
+- De overgang tekent de drie schermen na elkaar in één draad; elk scherm wachtte daarbij op zijn eigen vsync, waardoor de animatie schokte. De gepatchte skwd-paper wacht nu niet meer per scherm (de frame-callbacks bepalen het tempo).
+- Nieuwe overgang `kingstra-fade`: een gewone crossfade van 0,7 s in plaats van een willekeurig druk effect. Wordt alleen gezet als er nog niets gekozen was (of "random").
+- Bouwen hergebruikt de vorige cargo-build: een patchwijziging kost nu minuten in plaats van ~15 min.
+
 ### Updater: wallpaper-renderer bouwen is zichtbaar
 - Moet de gepatchte wallpaper-renderer (eenmalig) gebouwd worden, dan zegt de updater dat erbij met de verwachte duur, in plaats van stil op "patchen" te blijven staan.
 - skwd-daemon herstart alleen nog als de renderer echt veranderde; anders flitst de wallpaper niet meer bij elke update.

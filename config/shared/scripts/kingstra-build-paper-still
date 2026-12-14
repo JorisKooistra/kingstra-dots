@@ -57,9 +57,13 @@ done
 fi
 
 digest="$(sha256sum "$patch_file" | cut -d ' ' -f1)"
-cache="${XDG_CACHE_HOME:-$HOME/.cache}/kingstra/paper-still/${pin:0:12}-${digest:0:16}"
-binary="$cache/target/release/skwd-paper-still"
-paper_binary="$cache/target/release/skwd-paper"
+# Gedeelde bron en cargo-target voor alle patchversies: een kleine wijziging
+# in de patch bouwt dan alleen onze crates opnieuw (minuten), niet alle
+# afhankelijkheden (~15 min). Per patchversie bewaren we alleen de binaries.
+build_root="${XDG_CACHE_HOME:-$HOME/.cache}/kingstra/paper-still"
+cache="$build_root/${pin:0:12}-${digest:0:16}"
+binary="$cache/bin/skwd-paper-still"
+paper_binary="$cache/bin/skwd-paper"
 with_paper=false
 if [[ -e /usr/lib/libclang.so ]] || compgen -G '/usr/lib/libclang.so.*' >/dev/null; then
     with_paper=true
@@ -70,29 +74,39 @@ if "$check"; then
     [[ ! -x "$binary" ]] || { "$with_paper" && [[ ! -x "$paper_binary" ]]; }
     exit
 fi
-mkdir -p "$cache"
-exec 9>"$cache/build.lock"
+mkdir -p "$build_root"
+exec 9>"$build_root/build.lock"
 flock 9
 
 if [[ ! -x "$binary" ]] || { "$with_paper" && [[ ! -x "$paper_binary" ]]; }; then
-    if [[ ! -d "$cache/source/.git" ]]; then
-        git init -q "$cache/source"
-        git -C "$cache/source" remote add origin https://github.com/liixini/skwd-daemon.git
+    source_dir="$build_root/source"
+    target_dir="$build_root/target"
+    # Eenmalig: de target van de oude indeling (per patchversie) hergebruiken.
+    if [[ ! -d "$target_dir" ]]; then
+        old_target="$(find "$build_root" -mindepth 2 -maxdepth 2 -type d -name target \
+            -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -n1 | cut -d ' ' -f2-)"
+        [[ -n "$old_target" ]] && mv -- "$old_target" "$target_dir"
     fi
-    git -C "$cache/source" fetch --depth 1 origin "$pin"
-    git -C "$cache/source" checkout --detach --force FETCH_HEAD
-    [[ "$(git -C "$cache/source" rev-parse HEAD)" == "$pin" ]]
-    git -C "$cache/source" apply "$patch_file"
+    if [[ ! -d "$source_dir/.git" ]]; then
+        git init -q "$source_dir"
+        git -C "$source_dir" remote add origin https://github.com/liixini/skwd-daemon.git
+    fi
+    git -C "$source_dir" fetch --depth 1 origin "$pin"
+    git -C "$source_dir" checkout --detach --force FETCH_HEAD
+    [[ "$(git -C "$source_dir" rev-parse HEAD)" == "$pin" ]]
+    git -C "$source_dir" apply "$patch_file"
+    mkdir -p "$cache/bin"
     build() {
         # Zelfde als de AUR-PKGBUILD: bindgen voor ffmpeg zoekt libclang hier.
-        LIBCLANG_PATH=/usr/lib CARGO_TARGET_DIR="$cache/target" nice -n 10 \
+        LIBCLANG_PATH=/usr/lib CARGO_TARGET_DIR="$target_dir" nice -n 10 \
             cargo build --release --locked -j "${KINGSTRA_BUILD_JOBS:-2}" \
-            --manifest-path "$cache/source/Cargo.toml" -p "$1"
+            --manifest-path "$source_dir/Cargo.toml" -p "$1" \
+            && install -m 755 "$target_dir/release/$1" "$cache/bin/$1"
     }
     [[ -x "$binary" ]] || build skwd-paper-still
     # skwd-paper apart: mislukt die build, dan blijft de stilstaande fix staan.
     if "$with_paper" && [[ ! -x "$paper_binary" ]]; then
-        echo "paper-still: skwd-paper bouwen (eenmalig, kan ~15 min duren)" >&2
+        echo "paper-still: skwd-paper bouwen (eerste keer ~15 min, daarna een paar minuten)" >&2
         build skwd-paper || echo "paper-still: skwd-paper bouwen mislukt; overgangsanimatie blijft upstream" >&2
     fi
 fi
@@ -126,6 +140,28 @@ if [[ "$(cat "$dropin" 2>/dev/null)" != "$want" ]]; then
     changed=true
 fi
 echo "paper-still: gepatchte binaries in $data (drop-in: $dropin)"
+
+# Overgang: upstream kiest standaard bij elke wissel een willekeurig, druk
+# effect. Joris wil een rustige fade. Alleen zetten als er nog niets gekozen
+# is (of "random"); een eigen keuze blijft staan. kingstra-fade bestaat alleen
+# in onze skwd-paper; zonder die build de rustigste upstream-variant.
+skwd_config="${XDG_CONFIG_HOME:-$HOME/.config}/skwd-wall/config.json"
+if [[ -f "$skwd_config" ]] && command -v jq >/dev/null; then
+    fade=soft-warp-fade
+    [[ -x "$paper_destination" ]] && grep -q SKWD_PAPER_BIN "$dropin" 2>/dev/null && fade=kingstra-fade
+    current="$(jq -r '.transition.shader // "random"' "$skwd_config" 2>/dev/null || echo random)"
+    if [[ "$current" == random || ( "$current" != "$fade" && ( "$current" == kingstra-fade || "$current" == soft-warp-fade ) ) ]]; then
+        tmp="$(mktemp "$skwd_config.XXXXXX")"
+        if jq --arg s "$fade" '.transition.shader = $s | .transition.durationMs = (.transition.durationMs // 700)' \
+            "$skwd_config" > "$tmp"; then
+            mv -f -- "$tmp" "$skwd_config"
+            changed=true
+            echo "paper-still: overgang ingesteld op $fade"
+        else
+            rm -f -- "$tmp"
+        fi
+    fi
+fi
 
 if "$apply" && "$changed"; then
     systemctl --user restart skwd-daemon.service
