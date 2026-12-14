@@ -4,6 +4,11 @@ Versions follow `YYYY.MM.N` (year, month, release within that month). The curren
 
 ## Unreleased
 
+### Zwevende vensters liggen op het werkblad
+- Een zwevend venster staat niet meer vast op het scherm: scroll je het werkvlak (toetsen, Super+middelmuis, touchpad), dan schuift het precies even ver mee, net als de tegels.
+- Vastgepinde en schermvullende vensters, de werkvlakkaart en de shell zelf blijven staan.
+- Noodrem: `"float_follow": false` in `~/.config/kingstra/werkvlak.json` zet het uit.
+
 ### Waaier in de wallpaperkiezer vult het hele scherm
 - In de weergave **Waaier** liggen de kaarten nu over het hele scherm, met de punt aan de rechterrand. Kop, zoekbalk en knoppen zweven erboven op een zachte schaduw. De andere weergaven blijven in hun vak.
 - De gekozen eigen foto laadt na een korte pauze het origineel op schermmaat, dus geen wazige thumbnail meer op groot formaat.

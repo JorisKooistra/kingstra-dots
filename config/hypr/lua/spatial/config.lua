@@ -20,4 +20,6 @@ return {
     -- Een zichtbare rand aanraken met de muis verschuift de camera nooit.
     -- Expliciet een volledig onzichtbaar venster kiezen mag het wel tonen.
     follow_min_visible = 0,
+    -- Zwevende vensters schuiven mee met het werkblad (false = vast op scherm).
+    float_follow = true,
 }

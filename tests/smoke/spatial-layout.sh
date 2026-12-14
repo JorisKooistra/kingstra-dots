@@ -5,6 +5,7 @@ trap 'rm -rf "$spatial_runtime"' EXIT
 export XDG_RUNTIME_DIR="$spatial_runtime"
 lua tests/smoke/spatial-core.lua
 lua tests/smoke/spatial-adapter.lua
+lua tests/smoke/spatial-floats.lua
 python3 - <<'PY'
 import json
 import os

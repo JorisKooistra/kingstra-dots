@@ -26,6 +26,9 @@ do
         file:close()
         local snap = tonumber(text:match('"snap"%s*:%s*([%d%.]+)'))
         if snap and snap >= 0 and snap <= 0.45 then config.snap = snap end
+        local follow = text:match('"float_follow"%s*:%s*(%a+)')
+        if follow == "false" then config.float_follow = false
+        elseif follow == "true" then config.float_follow = true end
     end
 end
 _G.__kingstra_spatial_config = config
@@ -266,6 +269,53 @@ local function thumb_schedule(ctx, state, descriptors, placements)
     end
 end
 
+-- Kingstra: zwevende vensters liggen op het werkblad in plaats van vast op
+-- het scherm. Schuift de camera, dan schuiven zij precies even ver mee.
+-- Vastgepinde en schermvullende vensters en de shell zelf blijven staan.
+-- Noodrem: float_follow = false in werkvlak.json zet het uit.
+local float_camera = {}
+local FLOAT_FIXED_TITLES = { ["Kingstra Werkvlak"] = true, ["qs-master"] = true }
+
+local function follow_floats(ctx, state)
+    local key = workspace_key(ctx)
+    local workspace_id = key:match("^workspace:(%-?%d+)$")
+    if not workspace_id or not ctx.area then return end
+    local metrics = core.cell_metrics(ctx.area, config, state)
+    local c = state.camera
+    local x = (c.col or 0) * metrics.pitch_x + (c.offset_x or 0)
+    local y = (c.row or 0) * metrics.pitch_y + (c.offset_y or 0)
+    local previous = float_camera[key]
+    -- Eerste keer of andere schermmaat: alleen een nieuw nulpunt.
+    if not previous or math.abs(previous.pitch_x - metrics.pitch_x) > 0.5
+        or math.abs(previous.pitch_y - metrics.pitch_y) > 0.5 then
+        float_camera[key] = { x = x, y = y, pitch_x = metrics.pitch_x, pitch_y = metrics.pitch_y }
+        return
+    end
+    local dx = math.floor(x - previous.x + 0.5)
+    local dy = math.floor(y - previous.y + 0.5)
+    if dx == 0 and dy == 0 then return end
+    -- Alleen de hele pixels verrekenen, zodat er geen afwijking opbouwt.
+    previous.x, previous.y = previous.x + dx, previous.y + dy
+    if config.float_follow == false or not hl.dsp.window or not hl.dsp.window.move then return end
+    local ok, windows = pcall(function() return hl.get_windows() end)
+    if not ok or type(windows) ~= "table" then return end
+    for _, window in ipairs(windows) do
+        local workspace = safe_field(window, "workspace")
+        local address = safe_field(window, "address")
+        local fullscreen = tonumber(safe_field(window, "fullscreen")) or 0
+        if address and tostring(safe_field(workspace, "id")) == workspace_id
+            and safe_field(window, "floating") and not safe_field(window, "pinned")
+            and fullscreen == 0 and safe_field(window, "mapped") ~= false
+            and not FLOAT_FIXED_TITLES[tostring(safe_field(window, "title") or "")] then
+            pcall(function()
+                hl.dispatch(hl.dsp.window.move({
+                    x = -dx, y = -dy, relative = true, window = "address:" .. tostring(address),
+                }))
+            end)
+        end
+    end
+end
+
 local function recalculate(ctx)
     local state, descriptors = context(ctx)
     local zooms = rawget(_G, "__kingstra_native_zoom_workspaces")
@@ -277,6 +327,7 @@ local function recalculate(ctx)
         core.resolve_follow(state, ctx.area, config)
     end
     local placements = core.placements(state, ctx.area, config)
+    follow_floats(ctx, state)
     publish(ctx, state, descriptors, placements)
     announce_pan(ctx, state)
     thumb_schedule(ctx, state, descriptors, placements)
@@ -414,6 +465,9 @@ local function layout_msg(ctx, message)
         return "hyprscroll2d: expected focus/move/pan <direction>, panby dx dy, resize width/height grow/shrink, dragstart, dragend or center"
     end
 
+    -- Zonder tegels roept Hyprland recalculate niet aan; dan schuiven de
+    -- zwevende vensters hier mee.
+    if #(ctx.targets or {}) == 0 then follow_floats(ctx, state) end
     return true
 end
 
