@@ -4,7 +4,8 @@ import Quickshell
 import Quickshell.Io
 import "../"
 
-// Uiterlijk: maak het actieve thema van jou met vijf knoppen. Aanpassingen
+// Uiterlijk: maak het actieve thema van jou met zes knoppen, Willekeurig en
+// Bewaar als stijl (kingstra-stijl, zie config/shared/scripts). Aanpassingen
 // komen niet in het thema zelf maar in een eigen bestand per thema
 // (~/.local/state/kingstra/theme-overrides), zodat een update ze niet wist
 // en "Origineel terug" altijd werkt. Alle losse variabelen blijven onder
@@ -26,81 +27,58 @@ Item {
     property bool busy: false
     property string errorText: ""
 
-    // Wat de knoppen nu tonen: tijdens toepassen al de nieuwe keuze.
+    // Wat de knoppen nu tonen: tijdens toepassen al de nieuwe keuze. De
+    // vertaling woord -> themawaarden staat alleen in kingstra-stijl.py.
     property var pending: ({})
-
-    readonly property var fontChoices: {
-        let installed = Qt.fontFamilies();
-        let wanted = ["Inter", "IBM Plex Sans", "Fira Sans", "Nunito", "Noto Sans", "Space Grotesk"];
-        let out = [];
-        for (let f of wanted) if (installed.indexOf(f) !== -1 && out.length < 4) out.push({id: f, title: f});
-        let current = value("fonts", "ui_font", "");
-        if (current !== "" && !out.some(o => o.id === current)) out.unshift({id: current, title: current});
-        return out;
-    }
+    property var stand: ({})
+    property string saveName: ""
 
     MatugenColors { id: pageColors }
     readonly property var c: pageColors
 
-    function value(section, key, fallback) {
-        let s = themeData[section];
-        return s && s[key] !== undefined ? s[key] : fallback;
-    }
-    // Huidige stand per knop, uit de themawaarden.
-    readonly property string accentNow: pending.accent !== undefined ? pending.accent : String(Math.min(3, Math.max(0, Number(value("matugen", "color_index", 0)) || 0)))
-    readonly property string modeNow: pending.mode !== undefined ? pending.mode : String(value("matugen", "mode", "dark"))
-    readonly property string roundNow: {
-        if (pending.round !== undefined) return pending.round;
-        let r = Number(value("appearance", "border_radius", 12));
-        return r <= 7 ? "strak" : r <= 17 ? "zacht" : "rond";
-    }
-    readonly property string spaceNow: {
-        if (pending.space !== undefined) return pending.space;
-        let d = String(value("style_profile", "density", "comfortable"));
-        return d === "compact" ? "compact" : d === "airy" ? "ruim" : "normaal";
-    }
-    readonly property string fontNow: pending.font !== undefined ? pending.font : String(value("fonts", "ui_font", ""))
-
-    readonly property var roundValues: ({strak: [4, 8], zacht: [12, 16], rond: [22, 24]})
-    readonly property var spaceValues: ({compact: [2, 6, "compact", 10], normaal: [5, 12, "comfortable", 14], ruim: [8, 20, "airy", 18]})
-
-    // Sleutel/waarde-paren voor kingstra-theme-update per knop.
-    function pairsFor(knob, choice) {
-        if (knob === "accent") return ["matugen.color_index", choice];
-        if (knob === "mode") return ["matugen.mode", choice];
-        if (knob === "round") {
-            let r = roundValues[choice];
-            return ["appearance.border_radius", String(r[0]), "style_profile.widget_radius", String(r[1])];
-        }
-        if (knob === "space") {
-            let v = spaceValues[choice];
-            return ["appearance.gaps_in", String(v[0]), "appearance.gaps_out", String(v[1]),
-                    "style_profile.density", v[2], "style_profile.panel_padding", String(v[3])];
-        }
-        if (knob === "font") return ["fonts.ui_font", choice];
-        return [];
+    readonly property var fontChoices: {
+        let out = (stand.letters || []).slice(0, 4).map(f => ({id: f, title: f}));
+        let current = String(stand.letter || "");
+        if (current !== "" && !out.some(o => o.id === current)) out.unshift({id: current, title: current});
+        return out;
     }
     function nowFor(knob) {
-        return knob === "accent" ? accentNow : knob === "mode" ? modeNow : knob === "round" ? roundNow : knob === "space" ? spaceNow : fontNow;
+        if (pending[knob] !== undefined) return pending[knob];
+        return String(stand[knob] !== undefined ? stand[knob] : "");
     }
+    readonly property string roundNow: nowFor("hoeken")
+    readonly property string spaceNow: nowFor("ruimte")
+    readonly property string fontNow: nowFor("letter")
+    // Alleen voor het voorbeeld rechts; de echte waarden zet kingstra-stijl.
+    readonly property var roundValues: ({hoekig: [2, 4], zacht: [8, 10], gemiddeld: [14, 16], rond: [22, 24]})
+    readonly property var spaceValues: ({krap: [2, 6], normaal: [5, 12], ruim: [8, 20]})
+
     function quote(text) { return "'" + String(text).replace(/'/g, "'\\''") + "'"; }
+    function stijl(args, title, undo) {
+        if (busy) return;
+        busy = true;
+        errorText = "";
+        applyProc.feedbackTitle = title;
+        applyProc.undo = undo || "";
+        applyProc.command = ["bash", root.scripts + "/stijl.sh"].concat(args);
+        applyProc.running = true;
+    }
     function pick(knob, choice, label) {
         if (busy || themeId === "" || nowFor(knob) === choice) return;
         let before = nowFor(knob);
         let next = Object.assign({}, pending);
         next[knob] = choice;
         pending = next;
-        busy = true;
-        errorText = "";
-        let pairs = pairsFor(knob, choice);
-        let undoPairs = pairsFor(knob, before).map(quote).join(" ");
-        let undo = quote(scripts + "/theme-update-safe.sh") + " " + quote(themeId) + " " + undoPairs + " && kingstra theme " + quote(themeId);
-        applyProc.feedbackTitle = label;
-        applyProc.undo = undo;
-        applyProc.command = ["bash", "-lc",
-            "PATH=\"$HOME/.local/bin:$PATH\"; \"$1\" \"$2\" \"${@:3}\" && kingstra theme \"$2\" >/dev/null",
-            "_", scripts + "/theme-update-safe.sh", themeId].concat(pairs);
-        applyProc.running = true;
+        stijl(["zet", knob, choice], label,
+              before !== "" ? "bash " + quote(scripts + "/stijl.sh") + " zet " + quote(knob) + " " + quote(before) : "");
+    }
+    function randomStyle() {
+        stijl(["willekeurig"], "Willekeurige stijl", "bash " + quote(scripts + "/stijl.sh") + " terug");
+    }
+    function saveStyle() {
+        let name = saveName.trim();
+        saveName = "";
+        stijl(name !== "" ? ["bewaar", name] : ["bewaar"], "Stijl bewaard", "");
     }
     function resetTheme() {
         if (busy || themeId === "") return;
@@ -118,7 +96,19 @@ Item {
         if (themeId === "") return;
         readProc.command = [scripts + "/theme-read-safe.sh", "--json", configHome + "/kingstra/themes/" + themeId + ".toml"];
         readProc.running = true;
+        if (!standProc.running) standProc.running = true;
         customProc.running = true;
+    }
+
+    Process {
+        id: standProc
+        command: ["bash", root.scripts + "/stijl.sh", "stand"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try { root.stand = JSON.parse(this.text); } catch (e) {}
+                if (!applyProc.running) root.pending = ({});
+            }
+        }
     }
 
     FileView {
@@ -136,7 +126,6 @@ Item {
         stdout: StdioCollector {
             onStreamFinished: {
                 try { root.themeData = JSON.parse(this.text); } catch (e) {}
-                if (!applyProc.running) root.pending = ({});
             }
         }
     }
@@ -209,38 +198,46 @@ Item {
                     hint: root.busy ? "Wordt toegepast…" : "Elke keuze werkt meteen. Het thema zelf blijft heel."
                     SimpleChoice {
                         colors: root.c
-                        label: "Accentkleur"
-                        hint: "Elke keuze haalt een andere kleur uit je wallpaper."
-                        options: [{id: "0", title: "Kleur 1"}, {id: "1", title: "Kleur 2"}, {id: "2", title: "Kleur 3"}, {id: "3", title: "Kleur 4"}]
-                        current: root.accentNow
-                        allowed: !root.busy
-                        onPicked: (v) => root.pick("accent", v, "Accentkleur " + (Number(v) + 1))
-                    }
-                    SimpleChoice {
-                        colors: root.c
-                        label: "Licht of donker"
-                        options: [{id: "dark", title: "Donker", glyph: "󰖔"}, {id: "light", title: "Licht", glyph: "󰖙"}]
-                        current: root.modeNow
-                        allowed: !root.busy
-                        onPicked: (v) => root.pick("mode", v, v === "light" ? "Licht" : "Donker")
-                    }
-                    SimpleChoice {
-                        colors: root.c
-                        label: "Rondheid"
-                        hint: "Hoeken van vensters, panelen en knoppen."
-                        options: [{id: "strak", title: "Strak"}, {id: "zacht", title: "Zacht"}, {id: "rond", title: "Rond"}]
+                        label: "Hoeken"
+                        hint: "Vensters, panelen en knoppen."
+                        options: [{id: "hoekig", title: "Hoekig"}, {id: "zacht", title: "Zacht"}, {id: "gemiddeld", title: "Gemiddeld"}, {id: "rond", title: "Rond"}]
                         current: root.roundNow
                         allowed: !root.busy
-                        onPicked: (v) => root.pick("round", v, "Rondheid: " + v)
+                        onPicked: (v) => root.pick("hoeken", v, "Hoeken: " + v)
                     }
                     SimpleChoice {
                         colors: root.c
                         label: "Ruimte"
                         hint: "Tussen vensters en binnen panelen."
-                        options: [{id: "compact", title: "Compact"}, {id: "normaal", title: "Normaal"}, {id: "ruim", title: "Ruim"}]
+                        options: [{id: "krap", title: "Krap"}, {id: "normaal", title: "Normaal"}, {id: "ruim", title: "Ruim"}]
                         current: root.spaceNow
                         allowed: !root.busy
-                        onPicked: (v) => root.pick("space", v, "Ruimte: " + v)
+                        onPicked: (v) => root.pick("ruimte", v, "Ruimte: " + v)
+                    }
+                    SimpleChoice {
+                        colors: root.c
+                        label: "Effecten"
+                        hint: "Blur, schaduw, glas en gloed samen. Normaal is wat het thema zelf heeft."
+                        options: [{id: "uit", title: "Uit"}, {id: "rustig", title: "Rustig"}, {id: "normaal", title: "Normaal"}, {id: "uitbundig", title: "Uitbundig"}]
+                        current: root.nowFor("effecten")
+                        allowed: !root.busy
+                        onPicked: (v) => root.pick("effecten", v, "Effecten: " + v)
+                    }
+                    SimpleChoice {
+                        colors: root.c
+                        label: "Kleur uit je wallpaper"
+                        options: [{id: "0", title: "Kleur 1"}, {id: "1", title: "Kleur 2"}, {id: "2", title: "Kleur 3"}, {id: "3", title: "Kleur 4"}]
+                        current: root.nowFor("accent")
+                        allowed: !root.busy
+                        onPicked: (v) => root.pick("accent", v, "Kleur " + (Number(v) + 1))
+                    }
+                    SimpleChoice {
+                        colors: root.c
+                        label: "Licht of donker"
+                        options: [{id: "donker", title: "Donker", glyph: "󰖔"}, {id: "licht", title: "Licht", glyph: "󰖙"}]
+                        current: root.nowFor("modus")
+                        allowed: !root.busy
+                        onPicked: (v) => root.pick("modus", v, v === "licht" ? "Licht" : "Donker")
                     }
                     SimpleChoice {
                         visible: root.fontChoices.length > 1
@@ -249,11 +246,18 @@ Item {
                         options: root.fontChoices
                         current: root.fontNow
                         allowed: !root.busy
-                        onPicked: (v) => root.pick("font", v, "Lettertype " + v)
+                        onPicked: (v) => root.pick("letter", v, "Lettertype " + v)
                     }
                     Flow {
                         Layout.fillWidth: true
                         spacing: 8
+                        SimpleChip {
+                            colors: root.c
+                            glyph: "󰒝"
+                            label: "Willekeurig"
+                            allowed: !root.busy
+                            onTriggered: root.randomStyle()
+                        }
                         SimpleChip {
                             colors: root.c
                             glyph: "󰑓"
@@ -262,6 +266,50 @@ Item {
                             onTriggered: root.resetTheme()
                         }
                     }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 34
+                            radius: 17
+                            color: Qt.alpha(root.c.surface1, 0.35)
+                            border.width: 1
+                            border.color: nameInput.activeFocus ? root.c.primary : Qt.alpha(root.c.surface2, 0.6)
+                            TextInput {
+                                id: nameInput
+                                anchors.fill: parent
+                                anchors.leftMargin: 14
+                                anchors.rightMargin: 14
+                                verticalAlignment: TextInput.AlignVCenter
+                                clip: true
+                                text: root.saveName
+                                onTextEdited: root.saveName = text
+                                onAccepted: root.saveStyle()
+                                color: root.c.text
+                                selectionColor: Qt.alpha(root.c.primary, 0.4)
+                                font.family: ThemeConfig.uiFont
+                                font.pixelSize: 12
+                            }
+                            Text {
+                                anchors.fill: nameInput
+                                verticalAlignment: Text.AlignVCenter
+                                visible: nameInput.text === "" && !nameInput.activeFocus
+                                text: "Naam voor deze stijl (mag leeg)"
+                                color: root.c.subtext0
+                                font.family: ThemeConfig.uiFont
+                                font.pixelSize: 12
+                            }
+                        }
+                        SimpleChip {
+                            colors: root.c
+                            glyph: "󰆓"
+                            label: "Bewaar als stijl"
+                            allowed: !root.busy
+                            onTriggered: root.saveStyle()
+                        }
+                    }
+                    Note { text: "Bewaarde stijlen kies en gooi je weg in Sfeer (Super+A)." }
                     Note { text: root.errorText; visible: text !== ""; color: root.c.red }
                 }
 
@@ -274,7 +322,7 @@ Item {
                     Layout.preferredHeight: 300
                     visible: body.width > 760
                     readonly property var r: root.roundValues[root.roundNow] || [12, 16]
-                    readonly property var g: root.spaceValues[root.spaceNow] || [5, 12, "comfortable", 14]
+                    readonly property var g: root.spaceValues[root.spaceNow] || [5, 12]
                     radius: 18
                     color: root.c.crust
                     border.width: 1

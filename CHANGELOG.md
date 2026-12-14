@@ -4,6 +4,11 @@ Versions follow `YYYY.MM.N` (year, month, release within that month). The curren
 
 ## Unreleased
 
+### Stijl in woorden: kiezen, willekeurig, bewaren en weggooien
+- **Instellingen › Uiterlijk** heeft nu zes keuzes zonder getallen: Hoeken (hoekig, zacht, gemiddeld, rond), Ruimte (krap, normaal, ruim), Effecten (uit, rustig, normaal, uitbundig: blur, schaduw, glas en gloed samen), Kleur uit je wallpaper, Licht of donker, Lettertype. Daaronder **Willekeurig** en **Bewaar als stijl** (met een naam, of leeg voor "Mijn stijl 1").
+- **Sfeer (Super+A)**, eerste rij heet nu **Stijl**: je bewaarde stijlen naast de zes thema's, plus Willekeurig en Aanpassen…. Een kruisje bij hover (of Delete) gooit een stijl weg; het eiland biedt Ongedaan maken. Ingebouwde thema's worden dan alleen verborgen.
+- Een stijl = basisthema (de balk) + jouw keuzes. Bewaard in `~/.local/state/kingstra/stijlen/`; de keuzes gaan zoals voorheen in `theme-overrides/`, het thema-bestand blijft heel. Nieuw commando `kingstra stijl` (lijst, stand, zet, willekeurig, bewaar, laad, weg, herstel, terug).
+
 ### Klok in de kalender: seconden knipperen niet meer
 - De seconden naast de grote klok in de kalender sprongen elke tik even fel en daarna gedimd. Ze staan nu rustig op vaste helderheid; de rest van de kalender en zijn animaties blijven gelijk.
 

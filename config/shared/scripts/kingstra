@@ -47,6 +47,7 @@ Gebruik: kingstra <commando> [opties]
 
 Uiterlijk
   theme [naam|--list]      thema wisselen of tonen (zonder naam: Sfeer, Super+A)
+  stijl [lijst|willekeurig|bewaar|laad|weg|terug]  uiterlijk in woorden en bewaarde stijlen
   mode [office|gaming|media]  stand wisselen (zonder naam: Sfeer, Super+A)
   wallpaper <set|random|pick|...>  achtergrond (zie kingstra wallpaper --help)
 
@@ -100,6 +101,8 @@ case "$cmd" in
     theme|thema)
         if [[ $# -eq 0 ]]; then panel bediening; fi
         run kingstra-theme-switch "$@" ;;
+    stijl|style)
+        exec "$CONFIG_HOME/hypr/scripts/stijl.sh" "$@" ;;
     mode|modus)
         if [[ $# -eq 0 ]]; then panel bediening; fi
         run kingstra-mode-switch "$@" ;;

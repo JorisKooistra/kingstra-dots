@@ -6,7 +6,7 @@ import Quickshell.Io
 import Quickshell.Widgets
 import "../"
 
-// Sfeer (Super+A): drie rijen, verder niets. Thema, wallpaper en "wat ga je
+// Sfeer (Super+A): drie rijen, verder niets. Stijl, wallpaper en "wat ga je
 // doen" (de stand van de hele desktop, plus zen). Een klik past het meteen
 // toe; het eiland biedt daarna "Ongedaan maken".
 //
@@ -56,6 +56,11 @@ Item {
     property string currentWallpaper: ""
     property var wallpapers: []
     property var customized: []
+    // Bewaarde stijlen (kingstra-stijl lijst): de zes thema's plus wat je zelf
+    // bewaarde. Een stijl = basisthema + jouw keuzes.
+    property var stijlen: []
+    property string actiefStijl: ""
+    property string pendingStijl: ""
     property bool zenOn: false
     property string autoGame: ""
     property bool shown: false
@@ -63,7 +68,7 @@ Item {
     // Toetsenbordfocus: rij 0 thema, 1 wallpaper, 2 wat ga je doen.
     property int row: 0
     property var cursor: [0, 0, 0]
-    readonly property var rowCounts: [themes.length + 1, wallpapers.length + 2, activities.length]
+    readonly property var rowCounts: [stijlen.length + 2, wallpapers.length + 2, activities.length]
     function setCursor(r, i) {
         let next = cursor.slice();
         next[r] = Math.max(0, Math.min(rowCounts[r] - 1, i));
@@ -112,6 +117,32 @@ Item {
         if (before !== "")
             feedback("󰾅", titleOf(activities, name), "Was " + titleOf(activities, before), "kingstra mode " + before);
     }
+    function stijlCmd(args) {
+        return ["bash", scripts + "/stijl.sh"].concat(args);
+    }
+    function loadStijl(item) {
+        if (item.id === actiefStijl || pendingStijl !== "") return;
+        pendingStijl = item.id;
+        pendingTimer.restart();
+        Quickshell.execDetached(stijlCmd(["laad", item.id]));
+        stijlLate.restart();
+        feedback("󰏘", item.naam, "Stijl toegepast", "bash '" + scripts + "/stijl.sh' terug");
+    }
+    function randomStijl() {
+        if (pendingStijl !== "") return;
+        pendingStijl = "?";
+        pendingTimer.restart();
+        Quickshell.execDetached(stijlCmd(["willekeurig"]));
+        stijlLate.restart();
+        feedback("󰒝", "Willekeurige stijl", "Bevalt het? Bewaar hem in Aanpassen…", "bash '" + scripts + "/stijl.sh' terug");
+    }
+    function removeStijl(item) {
+        Quickshell.execDetached(["bash", "-c", "\"$@\"; true", "_"].concat(stijlCmd(["weg", item.id])));
+        stijlen = stijlen.filter(s => s.id !== item.id);
+        setCursor(0, cursor[0]);
+        feedback("󰆴", item.naam + " weggegooid", "Uit je lijst met stijlen", "bash '" + scripts + "/stijl.sh' herstel '" + item.id + "'");
+        stijlRefresh.restart();
+    }
     function toggleZen() {
         zenOn = !zenOn;
         Quickshell.execDetached(["bash", scripts + "/zen.sh", "toggle"]);
@@ -134,7 +165,8 @@ Item {
         row = r;
         setCursor(r, i);
         if (r === 0) {
-            if (i < themes.length) setTheme(themes[i].id);
+            if (i < stijlen.length) loadStijl(stijlen[i]);
+            else if (i === stijlen.length) randomStijl();
             else openSettings("uiterlijk");
         } else if (r === 1) {
             if (i === 0) randomWallpaper();
@@ -150,13 +182,19 @@ Item {
     Component.onCompleted: {
         wallpaperList.running = true;
         overridesList.running = true;
+        stijlList.running = true;
         zenProbe.running = true;
         overlay.forceActiveFocus();
         revealTimer.start();
     }
     Timer { id: revealTimer; interval: 30; onTriggered: overlay.shown = true }
     // Een thema- of modewissel duurt even; de keuze knippert niet terug.
-    Timer { id: pendingTimer; interval: 20000; onTriggered: { overlay.pendingMode = ""; overlay.pendingTheme = ""; } }
+    Timer { id: pendingTimer; interval: 20000; onTriggered: { overlay.pendingMode = ""; overlay.pendingTheme = ""; overlay.pendingStijl = ""; } }
+    // Na weggooien of als het thema klaar is: lijst opnieuw lezen.
+    Timer { id: stijlRefresh; interval: 400; onTriggered: if (!stijlList.running) stijlList.running = true }
+    // Blijft het thema gelijk (willekeurig op hetzelfde thema), dan komt er
+    // geen nieuwe theme.json: lees de lijst na het toepassen alsnog.
+    Timer { id: stijlLate; interval: 6000; onTriggered: if (!stijlList.running) stijlList.running = true }
     Timer { interval: 1500; repeat: true; running: overlay.visible; onTriggered: if (!zenProbe.running) zenProbe.running = true }
 
     FileView {
@@ -175,6 +213,7 @@ Item {
             overlay.themeName = overlay.readName(text());
             if (overlay.themeName === overlay.pendingTheme) overlay.pendingTheme = "";
             if (!overridesList.running) overridesList.running = true;
+            stijlRefresh.restart();
         }
     }
     FileView {
@@ -206,6 +245,20 @@ Item {
         command: ["bash", "-c", "ls \"$1\" 2>/dev/null | sed -n 's/\\.json$//p'", "_", overlay.stateHome + "/kingstra/theme-overrides"]
         stdout: StdioCollector { onStreamFinished: overlay.customized = this.text.split("\n").filter(line => line !== "") }
     }
+    Process {
+        id: stijlList
+        command: ["bash", overlay.scripts + "/stijl.sh", "lijst"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    let d = JSON.parse(this.text);
+                    overlay.stijlen = d.stijlen || [];
+                    overlay.actiefStijl = String(d.actief || "");
+                    overlay.pendingStijl = "";
+                } catch (e) {}
+            }
+        }
+    }
     // Zelfde map als kingstra-wallpaper: skwd-wall-config, anders ~/Pictures/Wallpapers.
     Process {
         id: wallpaperList
@@ -231,6 +284,7 @@ Item {
         else if (event.key === Qt.Key_Down) { overlay.row = Math.min(2, r + 1); }
         else if (event.key >= Qt.Key_1 && event.key <= Qt.Key_3) { overlay.row = event.key - Qt.Key_1; }
         else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) { overlay.activate(r, i); }
+        else if (event.key === Qt.Key_Delete && r === 0 && i < overlay.stijlen.length) { overlay.removeStijl(overlay.stijlen[i]); }
         else return;
         event.accepted = true;
     }
@@ -350,8 +404,10 @@ Item {
         property string glyph: ""
         property string image: ""
         property bool dot: false
+        property bool removable: false
         property real frameHeight: overlay.s(96)
         signal triggered()
+        signal removed()
         height: frame.height + (label !== "" && sublabel === "" ? overlay.s(26) : 0)
         scale: tileMouse.pressed ? 0.96 : tileMouse.containsMouse || focused ? 1.03 : 1.0
         Behavior on scale { NumberAnimation { duration: ThemeConfig.duration(170); easing.type: Easing.OutQuart } }
@@ -446,6 +502,37 @@ Item {
             cursorShape: Qt.PointingHandCursor
             onClicked: tile.triggered()
         }
+        // Weggooien: rond kruisje rechtsboven, alleen bij hover.
+        Rectangle {
+            visible: tile.removable
+            opacity: tileMouse.containsMouse || removeMouse.containsMouse ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: ThemeConfig.duration(160) } }
+            anchors.top: frame.top
+            anchors.right: frame.right
+            anchors.margins: overlay.s(6)
+            width: overlay.s(24)
+            height: width
+            radius: width / 2
+            color: removeMouse.containsMouse ? overlay.c.red : Qt.alpha(overlay.c.mantle, 0.85)
+            border.width: 1
+            border.color: overlay.c.shellOutline
+            Behavior on color { ColorAnimation { duration: ThemeConfig.duration(160) } }
+            Text {
+                anchors.centerIn: parent
+                text: "󰅖"
+                color: removeMouse.containsMouse ? overlay.c.base : overlay.c.text
+                font.family: ThemeConfig.iconFont
+                font.pixelSize: overlay.s(12)
+            }
+            MouseArea {
+                id: removeMouse
+                anchors.fill: parent
+                enabled: parent.opacity > 0
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: tile.removed()
+            }
+        }
     }
 
     // ── Paneel ──────────────────────────────────────────────────────────
@@ -508,11 +595,11 @@ Item {
                 Chip { glyph: "󰅖"; label: "Esc"; onTriggered: overlay.close() }
             }
 
-            // ── 1 · Thema ───────────────────────────────────────────────
+            // ── 1 · Stijl ───────────────────────────────────────────────
             Strip {
                 order: 0
-                label: "Thema"
-                hint: "Kleuren, vormen en letters. Je wallpaper kleurt mee."
+                label: "Stijl"
+                hint: "Je bewaarde stijlen. Kruisje = weggooien. Bewaren doe je in Aanpassen…"
                 ListView {
                     id: themeList
                     width: parent.width
@@ -523,23 +610,23 @@ Item {
                     boundsBehavior: Flickable.StopAtBounds
                     currentIndex: overlay.cursor[0]
                     highlightMoveDuration: ThemeConfig.duration(260)
-                    model: overlay.themes.length + 1
+                    model: overlay.stijlen.length + 2
                     delegate: Tile {
-                        id: themeTile
                         required property int index
-                        readonly property var theme: index < overlay.themes.length ? overlay.themes[index] : null
-                        // Alle thema's plus Aanpassen passen naast elkaar; de
-                        // laatste tegel viel eerst half buiten beeld.
-                        width: Math.min(overlay.s(168), Math.floor((themeList.width - themeList.spacing * overlay.themes.length) / (overlay.themes.length + 1)))
+                        readonly property var stijl: index < overlay.stijlen.length ? overlay.stijlen[index] : null
+                        readonly property bool dice: index === overlay.stijlen.length
+                        // Tot acht tegels passen naast elkaar; daarna schuift de rij.
+                        width: Math.max(overlay.s(128), Math.min(overlay.s(168), Math.floor((themeList.width - themeList.spacing * (themeList.count - 1)) / themeList.count)))
                         frameHeight: overlay.s(100)
-                        label: theme ? theme.title : "Aanpassen…"
-                        glyph: "󰏘"
-                        image: theme ? overlay.fileUrl(overlay.home + "/.config/kingstra/themes/previews/" + theme.preview + ".jpg") : ""
-                        chosen: theme !== null && overlay.themeName === theme.id && overlay.pendingTheme === ""
-                        busy: theme !== null && overlay.pendingTheme === theme.id
-                        dot: theme !== null && overlay.customized.indexOf(theme.id) >= 0
+                        label: stijl ? stijl.naam : dice ? "Willekeurig" : "Aanpassen…"
+                        glyph: stijl ? "󰏘" : dice ? "󰒝" : "󰒓"
+                        image: stijl && stijl.voorbeeld ? overlay.fileUrl(overlay.home + "/.config/kingstra/themes/previews/" + stijl.voorbeeld + ".jpg") : ""
+                        chosen: stijl !== null && overlay.actiefStijl === stijl.id && overlay.pendingStijl === ""
+                        busy: stijl !== null ? overlay.pendingStijl === stijl.id : dice && overlay.pendingStijl === "?"
+                        removable: stijl !== null && overlay.stijlen.length > 1
                         focused: overlay.row === 0 && overlay.cursor[0] === index
                         onTriggered: overlay.activate(0, index)
+                        onRemoved: overlay.removeStijl(stijl)
                     }
                 }
             }
