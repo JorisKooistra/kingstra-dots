@@ -60,6 +60,7 @@ Item {
         errorText = "";
         applyProc.feedbackTitle = title;
         applyProc.undo = undo || "";
+        applyProc.detail = "";
         applyProc.command = ["bash", root.scripts + "/stijl.sh"].concat(args);
         applyProc.running = true;
     }
@@ -74,6 +75,7 @@ Item {
     }
     function randomStyle() {
         stijl(["willekeurig"], "Willekeurige stijl", "bash " + quote(scripts + "/stijl.sh") + " terug");
+        applyProc.detail = "Andere balk en andere keuzes";
     }
     function saveStyle() {
         let name = saveName.trim();
@@ -138,6 +140,7 @@ Item {
         id: applyProc
         property string feedbackTitle: ""
         property string undo: ""
+        property string detail: ""
         stderr: StdioCollector { onStreamFinished: if (this.text.trim()) root.errorText = this.text.trim().split("\n").pop() }
         onExited: (code) => {
             root.busy = false;
@@ -145,7 +148,7 @@ Item {
             if (code === 0 && feedbackTitle !== "") {
                 let args = ["bash", root.scripts + "/feedback.sh"];
                 if (undo !== "") args = args.concat(["--undo", undo]);
-                Quickshell.execDetached(args.concat(["󰏘", feedbackTitle, "Toegepast op " + (root.themeTitles[root.themeId] || root.themeId)]));
+                Quickshell.execDetached(args.concat(["󰏘", feedbackTitle, detail !== "" ? detail : "Toegepast op " + (root.themeTitles[root.themeId] || root.themeId)]));
             }
         }
     }

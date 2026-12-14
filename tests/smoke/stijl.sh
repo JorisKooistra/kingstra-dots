@@ -34,7 +34,10 @@ id="$("${S[@]}" bewaar Avond)"
 [[ "$("${S[@]}" lijst | field "['thema']")" == neon ]] || fail "neon niet geladen"
 "${S[@]}" terug
 [[ "$("${S[@]}" lijst | field "['actief']")" == avond ]] || fail "terug"
-"${S[@]}" willekeurig
+before="$("${S[@]}" lijst | field "['thema']")"
+"${S[@]}" willekeurig >/dev/null
+[[ "$("${S[@]}" lijst | field "['thema']")" != "$before" ]] || fail "willekeurig hield dezelfde balk"
+"${S[@]}" terug
 "${S[@]}" stand >/dev/null
 "${S[@]}" zet effecten normaal
 python3 -c "import json,sys; d=json.load(open(sys.argv[1])); assert 'blur_passes' not in d.get('appearance',{})" \
