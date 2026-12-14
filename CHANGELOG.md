@@ -4,6 +4,11 @@ Versions follow `YYYY.MM.N` (year, month, release within that month). The curren
 
 ## Unreleased
 
+### Waaier in de wallpaperkiezer vult het hele scherm
+- In de weergave **Waaier** liggen de kaarten nu over het hele scherm, met de punt aan de rechterrand. Kop, zoekbalk en knoppen zweven erboven op een zachte schaduw. De andere weergaven blijven in hun vak.
+- De gekozen eigen foto laadt na een korte pauze het origineel op schermmaat, dus geen wazige thumbnail meer op groot formaat.
+- Bewegende videokaarten zijn nu 960x540 in plaats van 480x270. Oude loopjes worden vanzelf opnieuw gemaakt zodra je ze ziet.
+
 ### Schermopname werkt weer, ook op het staande scherm
 - Een gebied dat over twee schermen liep, liet wf-recorder meteen stoppen terwijl je wel "Opname loopt" zag, en er kwam geen bestand. Het gebied wordt nu bijgesneden tot het scherm waar je begon te slepen (melding zegt welk scherm).
 - **Heel scherm** op het staande scherm rekende breedte en hoogte verkeerd om; opnemen gaat nu per scherm met `-o`.
