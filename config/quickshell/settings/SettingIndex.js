@@ -12,14 +12,21 @@ var entries = [
     { label: "Ruimte", page: 17, where: "Uiterlijk", keywords: "ruimte compact ruim gaps dichtheid density" },
     { label: "Lettertype", page: 17, where: "Uiterlijk", keywords: "font letters lettertype" },
     { label: "Origineel thema terug", page: 17, where: "Uiterlijk", keywords: "reset herstel origineel standaard thema aanpassingen" },
-    { label: "Zijbalk verbergen", page: 18, where: "Bureaublad › Zijbalk", keywords: "rail zijbalk autohide verbergen rand" },
-    { label: "Wat staat in de zijbalk", page: 18, where: "Bureaublad › Zijbalk", keywords: "rail zijbalk knoppen modules klok geluid batterij" },
+    { label: "Zijbalk verbergen", page: 22, module: "zijbalk", where: "Modules › Zijbalk", keywords: "rail zijbalk autohide verbergen rand" },
+    { label: "Wat staat in de zijbalk", page: 22, module: "zijbalk", where: "Modules › Zijbalk", keywords: "rail zijbalk knoppen modules klok geluid batterij" },
     { label: "Indeling van de werkruimte", page: 18, where: "Bureaublad", keywords: "indeling tegels scrollen scrollstrook ruimtelijk werkvlak 50 70 layout" },
     { label: "Vanzelf: spel, batterij, scherm delen", page: 18, where: "Bureaublad › Vanzelf", keywords: "automatisch vanzelf gaming spel batterij zuinig delen screencast" },
-    { label: "Speler op het bureaublad", page: 18, where: "Bureaublad", keywords: "speler muziek plaat vinyl cassette discman hoes" },
-    { label: "Wallpaperkiezer: weergave en bronnen", page: 18, where: "Bureaublad › Wallpapers", keywords: "wallpaper kiezer picker weergave hexagon raster bronnen tabs moewalls pixabay wallhaven sfeer sorteren ai" },
-    { label: "Video-wallpapers op schermmaat", page: 18, where: "Bureaublad › Wallpapers", keywords: "video wallpaper resolutie 1080p 1440p 4k fps beelden per seconde normaliseren omzetten mpvpaper" },
+    { label: "Speler op het bureaublad", page: 22, module: "speler", where: "Modules › Speler", keywords: "speler muziek plaat vinyl cassette discman hoes" },
+    { label: "Wallpaperkiezer: weergave en bronnen", page: 22, module: "wallpaperkiezer", where: "Modules › Wallpaperkiezer", keywords: "wallpaper kiezer picker weergave hexagon raster bronnen tabs moewalls pixabay wallhaven sfeer sorteren ai" },
+    { label: "Video-wallpapers op schermmaat", page: 22, module: "wallpaperkiezer", where: "Modules › Wallpaperkiezer", keywords: "video wallpaper resolutie 1080p 1440p 4k fps beelden per seconde normaliseren omzetten mpvpaper" },
     { label: "Scrollbreedte en vastklikken", page: 18, where: "Bureaublad › Geavanceerd", keywords: "scroll kolom breedte snap vastklikken slepen" },
+    { label: "Statusstrook: aan, rand, hoogte", page: 22, module: "statusstrook", where: "Modules › Statusstrook", keywords: "statusstrook strook balk bovenbalk onderbalk bar boven onder hoogte" },
+    { label: "Overzicht (Super+Tab)", page: 22, module: "overzicht", where: "Modules › Overzicht", keywords: "overzicht overview super tab werkruimtes rijen grootte voorbeelden live" },
+    { label: "Sfeer (Super+A): rijen", page: 22, module: "sfeer", where: "Modules › Sfeer", keywords: "sfeer super a bediening stijl wallpaper stand rijen" },
+    { label: "Vergrendelscherm: muziek, agenda, meldingen", page: 22, module: "slot", where: "Modules › Vergrendelscherm", keywords: "slot lock vergrendelscherm vergrendelen muziek agenda afspraak meldingen" },
+    { label: "Launcher: wat hij toont", page: 22, module: "launcher", where: "Modules › Launcher", keywords: "launcher zoeken recent rekenen acties vensters instellingen" },
+    { label: "Eiland: wat het toont", page: 22, module: "eiland", where: "Modules › Eiland", keywords: "eiland island osd volume meldingen muziek bevestigingen" },
+    { label: "Spiekbriefje bij Super", page: 22, module: "spiekbriefje", where: "Modules › Spiekbriefje", keywords: "spiekbriefje super vasthouden sneltoetsen hulp" },
     { label: "Onderdelen aan of uit", page: 22, where: "Modules", keywords: "modules onderdelen aan uit uitzetten zijbalk rail launcher eiland meldingen popups controlecentrum dock spiekbriefje klok muziek speler draaitafel screensaver lichtvlek gloed zoom zoomknop vensterkaders" },
     { label: "Niet storen", page: 19, where: "Meldingen en rust", keywords: "dnd niet storen stil meldingen" },
     { label: "Meldingen per app", page: 19, where: "Meldingen en rust", keywords: "meldingen app regels stil nooit altijd notificaties" },
@@ -96,6 +103,7 @@ function search(query, limit) {
 // Diepe link voor een treffer: "thema/fonts" opent ook het juiste tabblad,
 // "invoer/invoer" klapt het uitklapblok van die pagina open.
 function deepLink(entry) {
+    if (entry.module) return "modules/" + entry.module;
     var name = pageNames[entry.page] || String(entry.page);
     if (entry.editor) return name + "/" + entry.editor;
     return entry.section ? name + "/" + entry.section : name;

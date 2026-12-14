@@ -245,8 +245,10 @@ Scope {
             GlobalStates.overviewScreenName = Hyprland.focusedMonitor?.name ?? "";
         }
         function toggle() {
-            if (!GlobalStates.overviewOpen)
+            if (!GlobalStates.overviewOpen) {
                 rememberScreen();
+                Config.reload();
+            }
             GlobalStates.overviewOpen = !GlobalStates.overviewOpen;
         }
         function close() {
@@ -254,6 +256,7 @@ Scope {
         }
         function open() {
             rememberScreen();
+            Config.reload();
             GlobalStates.overviewOpen = true;
         }
     }

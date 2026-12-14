@@ -162,18 +162,20 @@ Singleton {
         command: [
             "sh",
             "-lc",
-            "cfg=\"${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/overview/config.json\"; [ -r \"$cfg\" ] && cat \"$cfg\""
+            "cfg=\"${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/overview/config.json\"; mods=\"${XDG_STATE_HOME:-$HOME/.local/state}/kingstra/modules.json\"; [ -r \"$cfg\" ] && cat \"$cfg\"; printf '\\n@@modules@@\\n'; [ -r \"$mods\" ] && cat \"$mods\"; true"
         ]
         stdout: StdioCollector {
             id: configCollector
             onStreamFinished: {
-                const payload = configCollector.text.trim();
+                const parts = configCollector.text.split("@@modules@@");
+                const payload = parts[0].trim();
                 if (!payload)
                     return;
 
                 try {
                     const parsed = JSON.parse(payload);
                     if (typeof parsed === "object" && parsed !== null) {
+                        root.applyModuleChoices(parsed, (parts[1] || "").trim());
                         root.userOptions = parsed;
                     } else {
                         console.warn("overview: config.json must contain a JSON object; ignoring file");
@@ -183,6 +185,37 @@ Singleton {
                 }
             }
         }
+    }
+
+    // Keuzes uit Instellingen › Modules › Overzicht (modules.json,
+    // "overzicht") gaan over config.json heen. Woorden, geen getallen.
+    function applyModuleChoices(parsed, modulesText) {
+        let choice = {};
+        try {
+            const mods = JSON.parse(modulesText || "{}");
+            if (mods && typeof mods.overzicht === "object" && mods.overzicht !== null)
+                choice = mods.overzicht;
+        } catch (error) {
+            return;
+        }
+        const ov = parsed.overview = Object.assign({}, parsed.overview || {});
+        const fx = ov.effects = Object.assign({}, ov.effects || {});
+        const scales = { klein: 0.15, normaal: 0.19, groot: 0.24 };
+        if (scales[choice.grootte] !== undefined) ov.scale = scales[choice.grootte];
+        if (["1", "2", "3"].indexOf(String(choice.rijen)) >= 0) ov.rows = Number(choice.rijen);
+        if (choice.voorbeelden === "live") { ov.previewsEnabled = true; ov.previewMode = "live"; }
+        else if (choice.voorbeelden === "rustig") { ov.previewsEnabled = true; ov.previewMode = "event"; }
+        else if (choice.voorbeelden === "uit") ov.previewsEnabled = false;
+        if (typeof choice.dimmen === "boolean") fx.enableBackdrop = choice.dimmen;
+        if (typeof choice.legeRijen === "boolean") ov.hideEmptyRows = !choice.legeRijen;
+        if (typeof choice.speciaal === "boolean") ov.showSpecialWorkspaces = choice.speciaal;
+    }
+
+    // Opnieuw inlezen, zodat een keuze in Instellingen geldt bij de
+    // volgende keer openen zonder het overzicht te herstarten.
+    function reload() {
+        if (!loadUserConfig.running)
+            loadUserConfig.running = true;
     }
 
     Component.onCompleted: {

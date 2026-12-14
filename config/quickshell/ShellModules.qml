@@ -28,12 +28,15 @@ Item {
 
     readonly property var groups: [
         { id: "balk", title: "Balk en panelen", hint: "Wat er rond de randen van je scherm zit en wat daaruit opengaat." },
-        { id: "bureaublad", title: "Bureaublad", hint: "Wat er op de wallpaper en tussen je vensters verschijnt." }
+        { id: "bureaublad", title: "Bureaublad", hint: "Wat er op de wallpaper en tussen je vensters verschijnt." },
+        { id: "schermen", title: "Schermvullend", hint: "Wat over het hele scherm opengaat: overzicht, Sfeer, wallpaperkiezer en het slot." }
     ]
 
     readonly property var list: [
         { id: "zijbalk", group: "balk", glyph: "󰕮", title: "Zijbalk",
           hint: "De rail met werkruimtes, klok en knoppen.", page: "RailModule.qml", toggle: false, standaard: true },
+        { id: "statusstrook", group: "balk", glyph: "󰍜", title: "Statusstrook",
+          hint: "De smalle balk boven of onder met klok, tray en eiland.", page: "StatusStripModule.qml", standaard: true },
         { id: "launcher", group: "balk", glyph: "󰍉", title: "Launcher",
           hint: "Apps, acties, vensters en instellingen zoeken (Super+Ctrl+Enter).", page: "LauncherModule.qml", standaard: true },
         { id: "eiland", group: "balk", glyph: "󰍡", title: "Eiland",
@@ -55,7 +58,15 @@ Item {
         { id: "zoomknop", group: "bureaublad", glyph: "󰍉", title: "Zoomknop",
           hint: "Knop met het zoompercentage en terug naar 100% als je hebt ingezoomd.", page: "", standaard: true },
         { id: "vensterkaders", group: "bureaublad", glyph: "󰹑", title: "Vensterkaders (Neon)",
-          hint: "Technische hoeken en labels rond vensters in de Neon-stijl.", page: "", standaard: true }
+          hint: "Technische hoeken en labels rond vensters in de Neon-stijl.", page: "", standaard: true },
+        { id: "overzicht", group: "schermen", glyph: "󰕰", title: "Overzicht (Super+Tab)",
+          hint: "Al je werkruimtes met vensters in één blik.", page: "OverviewModule.qml", standaard: true },
+        { id: "sfeer", group: "schermen", glyph: "󰏘", title: "Sfeer (Super+A)",
+          hint: "Stijl, wallpaper en wat je gaat doen, in drie rijen.", page: "SfeerModule.qml", toggle: false, standaard: true },
+        { id: "wallpaperkiezer", group: "schermen", glyph: "󰸉", title: "Wallpaperkiezer (Super+Ctrl+W)",
+          hint: "Weergave, sorteren, video's en bronnen van de grote kiezer.", page: "WallpaperPickerModule.qml", toggle: false, standaard: true },
+        { id: "slot", group: "schermen", glyph: "󰌾", title: "Vergrendelscherm",
+          hint: "Wat het slot laat zien naast de klok. Uitzetten kan niet: veiligheid.", page: "LockModule.qml", toggle: false, standaard: true }
     ]
 
     // Panelen die bij een module horen: staat de module uit, dan gaan ze niet open.

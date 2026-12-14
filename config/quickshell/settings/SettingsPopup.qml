@@ -171,6 +171,7 @@ Item {
 
     function openSetting(entry) {
         if (!entry) return;
+        if (entry.module) { openNamedPage("modules/" + entry.module); return; }
         if (entry.editor) openThemeEditor(entry.editor);
         if (entry.section) expandSection(entry.section);
         openPage(entry.page);

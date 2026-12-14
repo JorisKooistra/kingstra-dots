@@ -119,6 +119,10 @@ ShellRoot {
             return null;
         }
         readonly property bool playing: player !== null && player.playbackState === MprisPlaybackState.Playing
+        // Wat het slot laat zien (Instellingen › Modules › Vergrendelscherm).
+        readonly property bool showMusic: ShellModules.opt("slot", "muziek", true) !== false
+        readonly property bool showAgenda: ShellModules.opt("slot", "agenda", true) !== false
+        readonly property bool showNotifs: ShellModules.opt("slot", "meldingen", true) !== false
         property var notifApps: []
         property int notifTotal: 0
         property var events: []
@@ -487,7 +491,7 @@ ShellRoot {
                         // Volgende afspraak
                         Text {
                             Layout.alignment: Qt.AlignHCenter
-                            visible: glance.nextEventText !== ""
+                            visible: glance.showAgenda && glance.nextEventText !== ""
                             text: "󰃭  " + glance.nextEventText
                             font.family: ThemeConfig.textFont
                             font.pixelSize: 15 * screenRoot.sc
@@ -502,7 +506,7 @@ ShellRoot {
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 84 * screenRoot.sc
-                            visible: glance.player !== null
+                            visible: glance.showMusic && glance.player !== null
                             radius: 22 * screenRoot.sc
                             color: Qt.rgba(root.surface0.r, root.surface0.g, root.surface0.b, 0.45)
                             border.width: Math.max(1, 1 * screenRoot.sc)
@@ -596,7 +600,7 @@ ShellRoot {
                         Flow {
                             Layout.alignment: Qt.AlignHCenter
                             Layout.maximumWidth: glanceModule.width
-                            visible: glance.notifTotal > 0
+                            visible: glance.showNotifs && glance.notifTotal > 0
                             spacing: 8 * screenRoot.sc
                             Repeater {
                                 model: glance.notifApps

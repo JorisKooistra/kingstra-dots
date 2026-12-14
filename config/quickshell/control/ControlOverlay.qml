@@ -69,6 +69,19 @@ Item {
     property int row: 0
     property var cursor: [0, 0, 0]
     readonly property var rowCounts: [stijlen.length + 2, wallpapers.length + 2, activities.length]
+    // Welke rijen Sfeer toont (Instellingen › Modules › Sfeer). Pijltjes en
+    // 1–3 lopen alleen langs de zichtbare rijen.
+    readonly property var shownRows: {
+        let keys = ["stijl", "wallpaper", "stand"];
+        let out = [0, 1, 2].filter(r => ShellModules.opt("sfeer", keys[r], true) !== false);
+        return out.length ? out : [0, 1, 2];
+    }
+    onShownRowsChanged: if (shownRows.indexOf(row) < 0) row = shownRows[0]
+    function stepRow(delta) {
+        let at = shownRows.indexOf(row);
+        if (at < 0) at = 0;
+        row = shownRows[Math.max(0, Math.min(shownRows.length - 1, at + delta))];
+    }
     function setCursor(r, i) {
         let next = cursor.slice();
         next[r] = Math.max(0, Math.min(rowCounts[r] - 1, i));
@@ -280,9 +293,12 @@ Item {
         if (event.key === Qt.Key_Escape) { overlay.close(); }
         else if (event.key === Qt.Key_Left || event.key === Qt.Key_Backtab) { overlay.setCursor(r, i - 1); }
         else if (event.key === Qt.Key_Right || event.key === Qt.Key_Tab) { overlay.setCursor(r, i + 1); }
-        else if (event.key === Qt.Key_Up) { overlay.row = Math.max(0, r - 1); }
-        else if (event.key === Qt.Key_Down) { overlay.row = Math.min(2, r + 1); }
-        else if (event.key >= Qt.Key_1 && event.key <= Qt.Key_3) { overlay.row = event.key - Qt.Key_1; }
+        else if (event.key === Qt.Key_Up) { overlay.stepRow(-1); }
+        else if (event.key === Qt.Key_Down) { overlay.stepRow(1); }
+        else if (event.key >= Qt.Key_1 && event.key <= Qt.Key_3) {
+            let n = event.key - Qt.Key_1;
+            if (n < overlay.shownRows.length) overlay.row = overlay.shownRows[n];
+        }
         else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) { overlay.activate(r, i); }
         else if (event.key === Qt.Key_Delete && r === 0 && i < overlay.stijlen.length) { overlay.removeStijl(overlay.stijlen[i]); }
         else return;
@@ -342,6 +358,7 @@ Item {
         property string hint: ""
         default property alias content: stripBody.data
         readonly property bool active: overlay.row === order
+        visible: overlay.shownRows.indexOf(order) >= 0
         Layout.fillWidth: true
         spacing: overlay.s(10)
         opacity: overlay.shown ? 1 : 0
@@ -363,7 +380,7 @@ Item {
                 Behavior on color { ColorAnimation { duration: ThemeConfig.duration(200) } }
                 Text {
                     anchors.centerIn: parent
-                    text: String(strip.order + 1)
+                    text: String(overlay.shownRows.indexOf(strip.order) + 1)
                     color: strip.active ? overlay.c.base : overlay.c.subtext0
                     font.family: ThemeConfig.uiFont
                     font.pixelSize: overlay.s(11)

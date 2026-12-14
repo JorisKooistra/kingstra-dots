@@ -40,9 +40,19 @@ Item {
         : (railOverride === "off" ? false : themeRailEnabled)
     property string barRailEdge: "left"
     property int barRailWidth: 52
-    property bool barStatusStripEnabled: true
-    property string barStatusStripEdge: "top"
-    property int barStatusStripHeight: 40
+    // Statusstrook volgens de stijl, tenzij Instellingen › Modules ›
+    // Statusstrook hem uitzet of een andere rand of hoogte kiest.
+    property bool themeStripEnabled: true
+    property string themeStripEdge: "top"
+    property int themeStripHeight: 40
+    readonly property string stripEdgeChoice: String(ShellModules.opt("statusstrook", "rand", "stijl"))
+    readonly property string stripHeightChoice: String(ShellModules.opt("statusstrook", "hoogte", "stijl"))
+    readonly property bool barStatusStripEnabled: themeStripEnabled && ShellModules.on("statusstrook")
+    readonly property string barStatusStripEdge: stripEdgeChoice === "boven" ? "top"
+        : stripEdgeChoice === "onder" ? "bottom" : themeStripEdge
+    readonly property int barStatusStripHeight: stripHeightChoice === "laag" ? 32
+        : stripHeightChoice === "normaal" ? 38
+        : stripHeightChoice === "hoog" ? 46 : themeStripHeight
     property bool barZoneSchemaLoaded: false
     // Pas true als theme.json gelezen (of ontbrekend) is. Zo flitst de oude
     // BarShell niet met zijn eigen ruimtereservering op tijdens het opstarten,
@@ -295,10 +305,10 @@ Item {
                 ? !!data.bar_rail_enabled : (legacyPosition === "left" || legacyPosition === "right");
             root.barRailEdge = root.normalizeEdge(data.bar_rail_edge, legacyPosition === "right" ? "right" : "left");
             root.barRailWidth = parseInt(root.clamp(Number(data.bar_rail_width !== undefined ? data.bar_rail_width : 52), 44, 96));
-            root.barStatusStripEnabled = data.bar_status_strip_enabled !== undefined
+            root.themeStripEnabled = data.bar_status_strip_enabled !== undefined
                 ? !!data.bar_status_strip_enabled : (legacyPosition === "top" || legacyPosition === "bottom");
-            root.barStatusStripEdge = root.normalizeEdge(data.bar_status_strip_edge, legacyPosition === "bottom" ? "bottom" : "top");
-            root.barStatusStripHeight = parseInt(root.clamp(Number(data.bar_status_strip_height !== undefined ? data.bar_status_strip_height : root.barHeight), 30, 96));
+            root.themeStripEdge = root.normalizeEdge(data.bar_status_strip_edge, legacyPosition === "bottom" ? "bottom" : "top");
+            root.themeStripHeight = parseInt(root.clamp(Number(data.bar_status_strip_height !== undefined ? data.bar_status_strip_height : root.barHeight), 30, 96));
             if (data.bar_template !== undefined) root.barTemplate = root.normalizeBarTemplate(data.bar_template);
             if (data.topbar_loose_blocks !== undefined) {
                 root.topBarLooseBlocksOverride = data.topbar_loose_blocks ? 1 : 0;

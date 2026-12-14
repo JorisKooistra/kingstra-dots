@@ -4,6 +4,16 @@ Versions follow `YYYY.MM.N` (year, month, release within that month). The curren
 
 ## Unreleased
 
+### Modules ronde 2: statusstrook, Super+Tab, Sfeer, wallpaperkiezer en slot
+- Nieuwe modules onder Instellingen › Modules, met een nieuwe groep **Schermvullend**:
+  - **Statusstrook**: aan/uit, rand (bij stijl, boven, onder) en hoogte (bij stijl, laag, normaal, hoog).
+  - **Overzicht (Super+Tab)**: aan/uit, grootte, rijen, vensters (live, rustig, uit), achtergrond dimmen, lege rijen en speciale werkruimtes. Geldt bij de volgende keer openen.
+  - **Sfeer (Super+A)**: welke van de drie rijen hij toont; pijltjes en 1–3 slaan verborgen rijen over.
+  - **Wallpaperkiezer**: alle vaste keuzes en bronnen, verhuisd van Bureaublad.
+  - **Vergrendelscherm**: muziek, volgende afspraak en meldingen op het slot apart aan of uit. Het slot zelf kan niet uit.
+- Zoeken in Instellingen en de launcher (`/`) springt nu meteen naar de juiste module.
+
+
 ### Bureaubladspeler tekent niet meer onder vensters
 - De cassette, discman en draaitafel op het bureaublad draaiden elk frame door op alle schermen, ook als er vensters overheen lagen (bar ~100% CPU met muziek aan). Staan er vensters op de werkruimte van dat scherm, dan staat de animatie nu stil; zonder vensters draait hij gewoon.
 
