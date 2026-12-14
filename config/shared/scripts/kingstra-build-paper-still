@@ -70,13 +70,17 @@ if [[ ! -x "$binary" ]] || { "$with_paper" && [[ ! -x "$paper_binary" ]]; }; the
     git -C "$cache/source" checkout --detach --force FETCH_HEAD
     [[ "$(git -C "$cache/source" rev-parse HEAD)" == "$pin" ]]
     git -C "$cache/source" apply "$patch_file"
-    packages=(-p skwd-paper-still)
-    "$with_paper" && packages+=(-p skwd-paper)
-    # Zelfde als de AUR-PKGBUILD: bindgen voor ffmpeg zoekt libclang hier.
-    LIBCLANG_PATH=/usr/lib \
-    CARGO_TARGET_DIR="$cache/target" nice -n 10 \
-        cargo build --release --locked -j "${KINGSTRA_BUILD_JOBS:-2}" \
-        --manifest-path "$cache/source/Cargo.toml" "${packages[@]}"
+    build() {
+        # Zelfde als de AUR-PKGBUILD: bindgen voor ffmpeg zoekt libclang hier.
+        LIBCLANG_PATH=/usr/lib CARGO_TARGET_DIR="$cache/target" nice -n 10 \
+            cargo build --release --locked -j "${KINGSTRA_BUILD_JOBS:-2}" \
+            --manifest-path "$cache/source/Cargo.toml" -p "$1"
+    }
+    [[ -x "$binary" ]] || build skwd-paper-still
+    # skwd-paper apart: mislukt die build, dan blijft de stilstaande fix staan.
+    if "$with_paper" && [[ ! -x "$paper_binary" ]]; then
+        build skwd-paper || echo "paper-still: skwd-paper bouwen mislukt; overgangsanimatie blijft upstream" >&2
+    fi
 fi
 
 # Atomisch vervangen: een draaiende skwd-paper-still houdt de oude inode vast.
