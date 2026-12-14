@@ -1,0 +1,226 @@
+diff --git a/crates/paper-still/src/image_paper.rs b/crates/paper-still/src/image_paper.rs
+index 6a32f93..efa3828 100644
+--- a/crates/paper-still/src/image_paper.rs
++++ b/crates/paper-still/src/image_paper.rs
+@@ -93,11 +93,6 @@ pub fn run(target: OutputTarget, file_path: &str, persist: bool, fill_mode: Fill
+         raw_w: img_w,
+         raw_h: img_h,
+         fill_mode,
+-        buffer: None,
+-        buffer_w: 0,
+-        buffer_h: 0,
+-        pool: None,
+-        _buffer_keepalive: None,
+         surfaces: Vec::new(),
+         ready_signaled: false,
+         persist,
+@@ -240,11 +235,6 @@ struct App {
+     raw_w: u32,
+     raw_h: u32,
+     fill_mode: FillMode,
+-    buffer: Option<wayland_client::protocol::wl_buffer::WlBuffer>,
+-    buffer_w: u32,
+-    buffer_h: u32,
+-    pool: Option<SlotPool>,
+-    _buffer_keepalive: Option<smithay_client_toolkit::shm::slot::Buffer>,
+     surfaces: Vec<SurfaceState>,
+     ready_signaled: bool,
+     persist: bool,
+@@ -261,6 +251,14 @@ struct SurfaceState {
+     width: u32,
+     height: u32,
+     attached: bool,
++    // Kingstra: elke output krijgt een eigen buffer. Upstream deelde één
++    // buffer (berekend voor de eerste output) over alle outputs, waardoor een
++    // staand scherm het liggende beeld samengeperst via de viewport kreeg.
++    pool: Option<SlotPool>,
++    buffer: Option<wayland_client::protocol::wl_buffer::WlBuffer>,
++    buffer_keepalive: Option<smithay_client_toolkit::shm::slot::Buffer>,
++    buffer_w: u32,
++    buffer_h: u32,
+ }
+ 
+ impl App {
+@@ -318,44 +316,95 @@ impl App {
+             width: 0,
+             height: 0,
+             attached: false,
++            pool: None,
++            buffer: None,
++            buffer_keepalive: None,
++            buffer_w: 0,
++            buffer_h: 0,
+         });
+     }
+ 
+-    fn ensure_buffer_for(&mut self, surf_w: u32, surf_h: u32) -> Result<()> {
+-        if surf_w == 0 || surf_h == 0 {
+-            return Ok(());
++    /// Buffergrootte in echte pixels voor deze surface: de huidige modus van
++    /// de output (omgedraaid bij 90/270 graden), mits die dezelfde
++    /// beeldverhouding heeft als de logische surface. Anders de logische maat.
++    fn buffer_size_for(&self, idx: usize) -> (u32, u32) {
++        use wayland_client::protocol::wl_output::Transform;
++        let s = &self.surfaces[idx];
++        let (lw, lh) = (s.width, s.height);
++        let Some(info) = self.output_state.info(&s.output) else {
++            return (lw, lh);
++        };
++        let Some(mode) = info.modes.iter().find(|m| m.current) else {
++            return (lw, lh);
++        };
++        let (mut pw, mut ph) = (mode.dimensions.0.max(0) as u32, mode.dimensions.1.max(0) as u32);
++        if matches!(
++            info.transform,
++            Transform::_90 | Transform::_270 | Transform::Flipped90 | Transform::Flipped270
++        ) {
++            std::mem::swap(&mut pw, &mut ph);
++        }
++        if pw == 0 || ph == 0 {
++            return (lw, lh);
+         }
+-        if self.buffer.is_some() && self.buffer_w == surf_w && self.buffer_h == surf_h {
++        let logical_aspect = lw as f64 / lh as f64;
++        let physical_aspect = pw as f64 / ph as f64;
++        if (logical_aspect / physical_aspect - 1.0).abs() > 0.02 {
++            return (lw, lh);
++        }
++        (pw, ph)
++    }
++
++    fn ensure_buffer_for(&mut self, idx: usize) -> Result<()> {
++        if self.surfaces[idx].width == 0 || self.surfaces[idx].height == 0 {
+             return Ok(());
+         }
++        let (target_w, target_h) = self.buffer_size_for(idx);
++        {
++            let s = &self.surfaces[idx];
++            if s.buffer.is_some() && s.buffer_w == target_w && s.buffer_h == target_h {
++                return Ok(());
++            }
++        }
+         let (bw, bh, pixels) = apply_fill_mode(
+             self.raw_w,
+             self.raw_h,
+             self.raw_pixels.clone(),
+-            surf_w,
+-            surf_h,
++            target_w,
++            target_h,
+             self.fill_mode,
+         );
+         let stride = (bw as i32) * 4;
+         let pool_size = (stride as usize) * (bh as usize);
+-        let needs_new_pool = match &self.pool {
++        let shm = &self.shm;
++        let s = &mut self.surfaces[idx];
++        // Oude buffer eerst loslaten zodat zijn slot hergebruikt kan worden.
++        s.buffer = None;
++        s.buffer_keepalive = None;
++        let needs_new_pool = match &s.pool {
+             None => true,
+             Some(p) => p.len() < pool_size,
+         };
+         if needs_new_pool {
+-            self.pool = Some(
+-                SlotPool::new(pool_size, &self.shm).map_err(|e| anyhow!("SlotPool::new: {e}"))?,
+-            );
++            s.pool = Some(SlotPool::new(pool_size, shm).map_err(|e| anyhow!("SlotPool::new: {e}"))?);
+         }
+-        let pool = self.pool.as_mut().unwrap();
++        let pool = s.pool.as_mut().unwrap();
+         let (buffer, canvas) = pool
+             .create_buffer(bw as i32, bh as i32, stride, wl_shm::Format::Abgr8888)
+             .map_err(|e| anyhow!("create_buffer: {e}"))?;
+         copy_pixels_into_canvas(canvas, &pixels)?;
+-        self.buffer = Some(buffer.wl_buffer().clone());
+-        self._buffer_keepalive = Some(buffer);
+-        self.buffer_w = bw;
+-        self.buffer_h = bh;
++        s.buffer = Some(buffer.wl_buffer().clone());
++        s.buffer_keepalive = Some(buffer);
++        s.buffer_w = bw;
++        s.buffer_h = bh;
++        tracing::info!(
++            output = %s.output_name,
++            logical_w = s.width,
++            logical_h = s.height,
++            buffer_w = bw,
++            buffer_h = bh,
++            "buffer built for output"
++        );
+         Ok(())
+     }
+ 
+@@ -363,18 +412,16 @@ impl App {
+         if self.surfaces[idx].width == 0 || self.surfaces[idx].height == 0 {
+             return;
+         }
+-        let (sw, sh) = (self.surfaces[idx].width, self.surfaces[idx].height);
+-        if let Err(e) = self.ensure_buffer_for(sw, sh) {
++        if let Err(e) = self.ensure_buffer_for(idx) {
+             tracing::error!(error = %e, "ensure_buffer_for failed");
+             return;
+         }
+-        let buffer = match self.buffer.as_ref() {
++        let s = &mut self.surfaces[idx];
++        let buffer = match s.buffer.as_ref() {
+             Some(b) => b.clone(),
+             None => return,
+         };
+-        let bw = self.buffer_w;
+-        let bh = self.buffer_h;
+-        let s = &mut self.surfaces[idx];
++        let (bw, bh) = (s.buffer_w, s.buffer_h);
+         s.viewport.set_source(0.0, 0.0, bw as f64, bh as f64);
+         s.viewport.set_destination(s.width as i32, s.height as i32);
+         s.surface.attach(Some(&buffer), 0, 0);
+@@ -405,31 +452,14 @@ impl App {
+         self.raw_w = new_w;
+         self.raw_h = new_h;
+         self.raw_pixels = new_bytes;
+-        let (surf_w, surf_h) = match self.surfaces.iter().find(|s| s.width > 0 && s.height > 0) {
+-            Some(s) => (s.width, s.height),
+-            None => (self.buffer_w.max(1), self.buffer_h.max(1)),
+-        };
+-        self.buffer = None;
+-        if let Err(e) = self.ensure_buffer_for(surf_w, surf_h) {
+-            tracing::error!(error = %e, "image persist: rebuild buffer failed");
+-            return;
+-        }
+-        let buffer = match self.buffer.as_ref() {
+-            Some(b) => b.clone(),
+-            None => return,
+-        };
+-        let bw = self.buffer_w;
+-        let bh = self.buffer_h;
+         for idx in 0..self.surfaces.len() {
+             let s = &mut self.surfaces[idx];
++            s.buffer = None;
++            s.buffer_keepalive = None;
+             if s.width == 0 || s.height == 0 {
+                 continue;
+             }
+-            s.viewport.set_source(0.0, 0.0, bw as f64, bh as f64);
+-            s.viewport.set_destination(s.width as i32, s.height as i32);
+-            s.surface.attach(Some(&buffer), 0, 0);
+-            s.surface.damage_buffer(0, 0, bw as i32, bh as i32);
+-            s.surface.commit();
++            self.attach_to(idx);
+         }
+         unsafe { libc::malloc_trim(0) };
+         tracing::info!(path = %cmd.path, w = new_w, h = new_h, "image persist: swapped");
+@@ -503,7 +533,12 @@ impl OutputHandler for App {
+     fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, output: WlOutput) {
+         self.maybe_create_surface(output);
+     }
+-    fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlOutput) {}
++    fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, output: WlOutput) {
++        // Rotatie of modus gewijzigd: buffer voor die output opnieuw opbouwen.
++        if let Some(idx) = self.surfaces.iter().position(|s| s.output == output) {
++            self.attach_to(idx);
++        }
++    }
+     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, output: WlOutput) {
+         self.surfaces.retain(|s| s.output != output);
+     }

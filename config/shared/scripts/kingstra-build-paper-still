@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Bouw skwd-paper-still met de Kingstra-patch voor staande schermen.
+#
+# Upstream (skwd-daemon r93.d5f46c4) maakt één buffer voor de eerste output en
+# toont die via wp_viewporter op elke output. Een staand scherm krijgt dan het
+# liggende 16:9-beeld horizontaal samengeperst. De patch geeft elke output een
+# eigen buffer op zijn eigen (fysieke) maat.
+#
+# skwd-daemon kiest de binary via SKWD_PAPER_STILL_BIN; dat zetten we in een
+# systemd-drop-in. Past de geïnstalleerde skwd-daemon niet meer bij de pin, dan
+# halen we de drop-in weg en valt alles terug op de upstream-binary.
+#
+#   kingstra-build-paper-still            bouwen + drop-in zetten
+#   kingstra-build-paper-still --apply    daarna skwd-daemon herstarten en de
+#                                         huidige wallpaper opnieuw toepassen
+set -euo pipefail
+repo="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../.." && pwd)"
+pin=d5f46c462c2a5270a915a85cd68fc00e34c05c8e
+patch_file="$repo/config/skwd/paper-still/kingstra.patch"
+data="${XDG_DATA_HOME:-$HOME/.local/share}/kingstra"
+destination="$data/skwd-paper-still"
+dropin_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/skwd-daemon.service.d"
+dropin="$dropin_dir/20-kingstra-paper-still.conf"
+apply=false
+[[ "${1:-}" == "--apply" ]] && apply=true
+
+installed="$(pacman -Q skwd-daemon 2>/dev/null || pacman -Q skwd-daemon-bin 2>/dev/null || true)"
+if [[ "$installed" != *"${pin:0:7}"* ]]; then
+    echo "paper-still: skwd-daemon is '${installed:-niet geïnstalleerd}', patch is voor ${pin:0:7}; upstream-binary blijft in gebruik" >&2
+    if [[ -f "$dropin" ]]; then
+        rm -f -- "$dropin"
+        systemctl --user daemon-reload >/dev/null 2>&1 || true
+    fi
+    exit 1
+fi
+
+for tool in git cargo; do
+    command -v "$tool" >/dev/null || { echo "paper-still: $tool ontbreekt" >&2; exit 1; }
+done
+
+digest="$(sha256sum "$patch_file" | cut -d ' ' -f1)"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/kingstra/paper-still/${pin:0:12}-${digest:0:16}"
+binary="$cache/target/release/skwd-paper-still"
+mkdir -p "$cache"
+exec 9>"$cache/build.lock"
+flock 9
+
+if [[ ! -x "$binary" ]]; then
+    if [[ ! -d "$cache/source/.git" ]]; then
+        git init -q "$cache/source"
+        git -C "$cache/source" remote add origin https://github.com/liixini/skwd-daemon.git
+    fi
+    git -C "$cache/source" fetch --depth 1 origin "$pin"
+    git -C "$cache/source" checkout --detach --force FETCH_HEAD
+    [[ "$(git -C "$cache/source" rev-parse HEAD)" == "$pin" ]]
+    git -C "$cache/source" apply "$patch_file"
+    CARGO_TARGET_DIR="$cache/target" nice -n 10 \
+        cargo build --release --locked -j "${KINGSTRA_BUILD_JOBS:-2}" \
+        --manifest-path "$cache/source/Cargo.toml" -p skwd-paper-still
+fi
+
+# Atomisch vervangen: een draaiende skwd-paper-still houdt de oude inode vast.
+mkdir -p "$data"
+install -m 755 "$binary" "$destination.new"
+mv -f -- "$destination.new" "$destination"
+
+mkdir -p "$dropin_dir"
+want="[Service]
+Environment=SKWD_PAPER_STILL_BIN=$destination"
+if [[ "$(cat "$dropin" 2>/dev/null)" != "$want" ]]; then
+    printf '%s\n' "$want" > "$dropin"
+    systemctl --user daemon-reload >/dev/null 2>&1 || true
+fi
+echo "paper-still: gepatchte binary in $destination"
+
+if "$apply"; then
+    systemctl --user restart skwd-daemon.service
+    sleep 2
+    wall="$(cat "${XDG_CACHE_HOME:-$HOME/.cache}/kingstra/last-wallpaper" 2>/dev/null || true)"
+    if [[ -n "$wall" && -f "$wall" ]] && command -v kingstra-wallpaper >/dev/null; then
+        kingstra-wallpaper set "$wall" >/dev/null 2>&1 || true
+    fi
+fi

@@ -34,6 +34,9 @@ phase_run() {
     log_step "skwd-wall user-service activeren..."
     _phase09_enable_skwd_daemon
 
+    log_step "skwd-paper-still patchen voor staande schermen..."
+    _phase09_build_paper_still
+
     log_step "Videowallpaper-pakket installeren (mpvpaper)..."
     _phase09_install_mpvpaper
 
@@ -146,6 +149,17 @@ _phase09_write_skwd_wall_config() {
 EOF
     log_ok "skwd-wall config.json aangemaakt: $config_dest"
     _phase09_disable_skwd_matugen "$config_dest"
+}
+
+# Upstream skwd-paper-still deelt één buffer over alle schermen, waardoor een
+# staand scherm de wallpaper samengeperst toont. Zie config/skwd/paper-still.
+_phase09_build_paper_still() {
+    if "${DRY_RUN:-false}"; then
+        log_dry "Gepatchte skwd-paper-still zou worden gebouwd"
+        return 0
+    fi
+    bash "$REPO_ROOT/config/shared/scripts/kingstra-build-paper-still" --apply \
+        || log_warn "Gepatchte skwd-paper-still niet beschikbaar; staande schermen tonen de wallpaper samengeperst"
 }
 
 _phase09_use_native_picker() {

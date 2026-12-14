@@ -7,6 +7,10 @@ Versions follow `YYYY.MM.N` (year, month, release within that month). The curren
 ### Klok in de kalender: seconden knipperen niet meer
 - De seconden naast de grote klok in de kalender sprongen elke tik even fel en daarna gedimd. Ze staan nu rustig op vaste helderheid; de rest van de kalender en zijn animaties blijven gelijk.
 
+### Wallpaper niet meer samengeperst op een staand scherm
+- skwd-paper-still (skwd-daemon r93) maakte één beeldbuffer voor het eerste scherm en rekte die op elk ander scherm op. Een staand scherm kreeg zo het hele liggende beeld horizontaal samengeperst. `config/skwd/paper-still/kingstra.patch` geeft elk scherm een eigen buffer op zijn echte pixelmaat (bij 90/270 graden gedraaid), zodat `fill` per scherm bijsnijdt.
+- `kingstra-build-paper-still` bouwt de gepatchte binary (alleen voor de gepinde skwd-daemon-versie), zet hem in `~/.local/share/kingstra/` en wijst skwd-daemon erheen met `SKWD_PAPER_STILL_BIN` in een systemd-drop-in. Met `--apply` herstart het skwd-daemon en zet de huidige wallpaper opnieuw. Fase 09 van de installer draait het. Bij een nieuwere skwd-daemon verdwijnt de drop-in en geldt weer upstream.
+
 ### Wallpaperkiezer: bewegende videokaarten en Waaier
 - **Videokaarten bewegen.** De gekozen video en zijn directe buren spelen in de kiezer een klein stil loopje af (in hexagons alleen de rij van je keuze); met de muis erboven speelt een videokaart ook. Het loopje vloeit over het stilstaande frame in dezelfde vorm (afgeronde hoeken, hexagon, boog). Bij snel scrollen start er niets: pas na een korte rustpauze.
 - Loopjes worden één keer gemaakt (`backend.py clip`: 480×270, 24 fps, geen geluid, max. 40 s, lage prioriteit) in `~/.cache/kingstra/wallpaper-picker/clips` en verdwijnen vanzelf als de video weg is. Uit te zetten in Instellingen › Bureaublad › Wallpapers › Bewegende videokaarten.
