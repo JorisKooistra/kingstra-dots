@@ -14,3 +14,4 @@ singleton ArtCache 1.0 ArtCache.qml
 singleton NightLight 1.0 NightLight.qml
 singleton TmpWatch 1.0 TmpWatch.qml
 singleton PhoneState 1.0 PhoneState.qml
+singleton ShellModules 1.0 ShellModules.qml

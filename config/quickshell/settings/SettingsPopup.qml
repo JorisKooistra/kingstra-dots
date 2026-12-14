@@ -96,7 +96,7 @@ Item {
     // (thema-editor), 4 Sneltoetsen, 5 Invoer, 6 Schermen, 7 Netwerk,
     // 8 Geluid, 9 Tijd & weer, 10 Energie en sessie, 11 Updates,
     // 12 Onderhoud, 13 Over, 15 Zijbalk-indeling, 16 Start, 17 Uiterlijk,
-    // 18 Bureaublad, 19 Meldingen en rust, 20 Back-up, 21 Ruimte.
+    // 18 Bureaublad, 19 Meldingen en rust, 20 Back-up, 21 Ruimte, 22 Modules.
     property var tabs: [
         { label: "Start", icon: "󰋜", pages: [16], pageLabels: ["Start"], extra: [], extraLabels: [], keywords: "start begin home overzicht alles" },
         { label: "Uiterlijk", icon: "󰏘", pages: [17], pageLabels: ["Uiterlijk"], extra: [1, 2], extraLabels: ["Kleurstijl en contrast", "Alle onderdelen"],
@@ -113,6 +113,8 @@ Item {
           keywords: "invoer toetsenbord touchpad muis scroll scrollen rechtsklik dead keys sneltoets sneltoetsen keybind keybinds toets binding" },
         { label: "Meldingen en rust", icon: "󰂛", pages: [19], pageLabels: ["Meldingen en rust"], extra: [], extraLabels: [],
           keywords: "meldingen notificaties niet storen dnd rust nachtlicht warm avond schema per app stil nooit altijd" },
+        { label: "Modules", icon: "󰐱", pages: [22], pageLabels: ["Modules"], extra: [], extraLabels: [],
+          keywords: "modules onderdelen aan uit schakelen uitzetten aanzetten klok muziek bureaublad lichtvlek gloed zoom zoomknop" },
         { label: "Systeem", icon: "󰒓", pages: [10, 9, 11, 20, 21, 12, 13], pageLabels: ["Energie en sessie", "Tijd en weer", "Updates", "Back-up", "Ruimte", "Onderhoud", "Over"], extra: [], extraLabels: [],
           keywords: "ruimte schijfruimte vol opruimen cache prullenbak docker spotify back-up backup versies terughalen terugdraaien herstel gezondheid schijf schijven smart opstart kernel systeem sessie idle vergrendelen lock slaap suspend energie power profiel uitloggen weer tijd datum klok notatie formaat api openweather locatie updates update pakketten onderhoud geavanceerd herstart herladen matugen verwijderen over versie" }
     ]
@@ -223,6 +225,7 @@ Item {
         "netwerk": 7, "network": 7, "geluid": 8, "audio": 8,
         "tijd": 9, "weer": 9, "sessie": 10, "session": 10, "energie": 10, "updates": 11, "update": 11,
         "backup": 20, "back-up": 20, "terughalen": 20,
+        "modules": 22, "module": 22, "onderdelen": 22,
         "ruimte": 21, "schijfruimte": 21, "opruimen": 21, "disk": 21, "space": 21,
         "geavanceerd": 12, "advanced": 12, "onderhoud": 12, "over": 13, "about": 13
     })
@@ -3178,6 +3181,12 @@ Item {
                     anchors.fill: parent
                     active: root.currentPage === 19
                     source: "RestPage.qml"
+                    onLoaded: { item.unit = root.s(100) / 100; item.pageRequested.connect(root.openNamedPage); }
+                }
+                Loader {
+                    anchors.fill: parent
+                    active: root.currentPage === 22
+                    source: "ModulesPage.qml"
                     onLoaded: { item.unit = root.s(100) / 100; item.pageRequested.connect(root.openNamedPage); }
                 }
                 Loader {

@@ -4,6 +4,10 @@ Versions follow `YYYY.MM.N` (year, month, release within that month). The curren
 
 ## Unreleased
 
+### Modules: onderdelen van de shell los aan/uit
+- Nieuw tabblad **Modules** in Instellingen (ook via zoeken op "modules" of `open settings modules`). Eerste drie onderdelen: klok en muziek op het bureaublad, lichtvlek bij schuiven en de zoomknop. Uit = niet geladen; de bar volgt de schakelaar meteen.
+- De lijst staat op één plek (`config/quickshell/ShellModules.qml`), keuzes in `~/.local/state/kingstra/modules.json`. Alles staat standaard aan, dus er verandert niets tot je iets uitzet.
+
 ### Zwevende vensters liggen op het werkblad
 - Een zwevend venster staat niet meer vast op het scherm: scroll je het werkvlak (toetsen, Super+middelmuis, touchpad), dan schuift het precies even ver mee, net als de tegels.
 - Vastgepinde en schermvullende vensters, de werkvlakkaart en de shell zelf blijven staan.

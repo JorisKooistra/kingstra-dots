@@ -19,8 +19,9 @@ ShellRoot {
     }
 
     LazyLoader { active: true; source: "settings/SpatialOverviewWindow.qml" }
-    LazyLoader { active: true; source: "desktop/SpatialDrift.qml" }
-    LazyLoader { active: true; source: "desktop/SpatialZoomControl.qml" }
+    // Losse onderdelen die je in Instellingen › Modules aan/uit zet.
+    LazyLoader { active: ShellModules.on("lichtvlek"); source: "desktop/SpatialDrift.qml" }
+    LazyLoader { active: ShellModules.on("zoomknop"); source: "desktop/SpatialZoomControl.qml" }
 
     // Zacht herladen: Quickshell herlaadt de QML in hetzelfde proces en
     // hergebruikt de bestaande vensters. De ruimtereserveringen blijven dan
@@ -46,7 +47,7 @@ ShellRoot {
     // Klok en media op het bureaublad. Via LazyLoader met een bron-URL: een
     // fout daar laat de bar en de surface gewoon starten.
     LazyLoader {
-        active: true
+        active: ShellModules.on("bureaublad")
         source: "desktop/DesktopWidgets.qml"
     }
 }

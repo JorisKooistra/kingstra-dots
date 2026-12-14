@@ -20,6 +20,7 @@ var entries = [
     { label: "Wallpaperkiezer: weergave en bronnen", page: 18, where: "Bureaublad › Wallpapers", keywords: "wallpaper kiezer picker weergave hexagon raster bronnen tabs moewalls pixabay wallhaven sfeer sorteren ai" },
     { label: "Video-wallpapers op schermmaat", page: 18, where: "Bureaublad › Wallpapers", keywords: "video wallpaper resolutie 1080p 1440p 4k fps beelden per seconde normaliseren omzetten mpvpaper" },
     { label: "Scrollbreedte en vastklikken", page: 18, where: "Bureaublad › Geavanceerd", keywords: "scroll kolom breedte snap vastklikken slepen" },
+    { label: "Onderdelen aan of uit", page: 22, where: "Modules", keywords: "modules onderdelen aan uit uitzetten klok muziek bureaublad lichtvlek gloed zoom zoomknop" },
     { label: "Niet storen", page: 19, where: "Meldingen en rust", keywords: "dnd niet storen stil meldingen" },
     { label: "Meldingen per app", page: 19, where: "Meldingen en rust", keywords: "meldingen app regels stil nooit altijd notificaties" },
     { label: "Thema kiezen", page: 17, where: "Super+A (Sfeer)", keywords: "theme thema wisselen matte mono neon organic paper wallpaper achtergrond" },
