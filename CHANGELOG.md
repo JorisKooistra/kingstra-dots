@@ -4,6 +4,11 @@ Versions follow `YYYY.MM.N` (year, month, release within that month). The curren
 
 ## Unreleased
 
+### Launcher zoekt alles door elkaar, met kopjes
+- Gewoon typen in de launcher (Super+Ctrl+Enter) toont apps, acties, open vensters, instellingen en een som nu in groepen met een klein kopje (Rekenen, Apps, Acties, Open vensters, Instellingen, Meer apps). Bij een leeg veld: Recent en Apps; bij F1: Voorvoegsels en Snelle acties. Een kopje verschijnt alleen als er meer dan één groep is.
+- De letters die je typte lichten op in de namen, in de accentkleur (ook bij `@` vensters en `/` instellingen).
+- Voorvoegsels, sneltoetsen, vastzetten en de afgeronde rijen met hun kleurovergang blijven zoals ze waren.
+
 ### Stijl in woorden: kiezen, willekeurig, bewaren en weggooien
 - **Instellingen › Uiterlijk** heeft nu zes keuzes zonder getallen: Hoeken (hoekig, zacht, gemiddeld, rond), Ruimte (krap, normaal, ruim), Effecten (uit, rustig, normaal, uitbundig: blur, schaduw, glas en gloed samen), Kleur uit je wallpaper, Licht of donker, Lettertype. Daaronder **Willekeurig** en **Bewaar als stijl** (met een naam, of leeg voor "Mijn stijl 1").
 - **Willekeurig** kiest ook een andere balk (een ander basisthema) en daarbij willekeurige keuzes; `kingstra stijl willekeurig --zelfde-balk` houdt de balk.

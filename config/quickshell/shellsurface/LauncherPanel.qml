@@ -39,6 +39,33 @@ FocusScope {
     property bool helpOpen: false
     readonly property int preferredPanelWidth: 540
     readonly property int preferredPanelHeight: 28 + 44 + 10 + Math.min(7, Math.max(1, results.length)) * 46
+        + visibleHeaderCount * groupHeaderHeight
+    // Groepkopjes (Apps, Acties, Vensters…) staan in de rij zelf, boven de
+    // eerste rij van een nieuwe groep. Alleen als er meer dan één groep is.
+    readonly property int groupHeaderHeight: 24
+    readonly property bool showGroups: {
+        let seen = "";
+        for (let i = 0; i < results.length; i++) {
+            let g = results[i].group || "";
+            if (g === "") return false;
+            if (seen !== "" && g !== seen) return true;
+            seen = g;
+        }
+        return false;
+    }
+    readonly property int visibleHeaderCount: {
+        if (!showGroups) return 0;
+        let n = 0;
+        let rows = Math.min(7, results.length);
+        for (let i = 0; i < rows; i++)
+            if (i === 0 || results[i].group !== results[i - 1].group) n++;
+        return n;
+    }
+    function groupTitleAt(index) {
+        if (!showGroups || index < 0 || index >= results.length) return "";
+        let g = results[index].group || "";
+        return index === 0 || results[index - 1].group !== g ? g : "";
+    }
     property alias searchText: searchInput.text
     // Een stilstaande muis mag de toetsenbordselectie niet overnemen. De
     // lijst schuift tijdens het typen onder de cursor door en vuurt dan
@@ -429,21 +456,89 @@ FocusScope {
 
     onQueryChanged: if (prefix === "" && String(query).trim().length === 2 && !windowProc.running) windowProc.running = true
 
+    // Geeft elk resultaat een groepnaam mee voor de kopjes in de lijst.
+    function inGroup(list, group) {
+        return list.map(r => Object.assign({}, r, { group: group }));
+    }
+
     readonly property var results: {
         if (helpOpen) {
-            return prefixModes.map(mode => ({kind: "mode", icon: mode.icon,
+            return inGroup(prefixModes.map(mode => ({kind: "mode", icon: mode.icon,
                 label: mode.label.charAt(0).toUpperCase() + mode.label.slice(1),
-                detail: "Begin met " + mode.key, value: mode.key}))
-                .concat(quickActions.map(action => ({kind: "action", icon: action.icon,
-                    label: action.label, detail: action.detail, action: action})));
+                detail: "Begin met " + mode.key, value: mode.key})), "Voorvoegsels")
+                .concat(inGroup(quickActions.map(action => ({kind: "action", icon: action.icon,
+                    label: action.label, detail: action.detail, action: action})), "Snelle acties"));
         }
         if (prefix !== "") return prefixResults;
         let apps = filtered.map(app => ({kind: "app", label: app.name, app: app}));
-        if (query.trim() === "") return recentResults.concat(apps);
-        return inlineCalc.concat(apps.slice(0, 8))
-            .concat(filteredActions.map(action => ({kind: "action", icon: action.icon,
-                label: action.label, detail: action.detail, action: action})))
-            .concat(filteredMenu, filteredWindows, filteredSettings, apps.slice(8));
+        if (query.trim() === "") return inGroup(recentResults, "Recent").concat(inGroup(apps, "Apps"));
+        let actions = filteredActions.map(action => ({kind: "action", icon: action.icon,
+                label: action.label, detail: action.detail, action: action}));
+        return inGroup(inlineCalc, "Rekenen")
+            .concat(inGroup(apps.slice(0, 8), "Apps"))
+            .concat(inGroup(actions.concat(filteredMenu), "Acties"))
+            .concat(inGroup(filteredWindows, "Open vensters"))
+            .concat(inGroup(filteredSettings, "Instellingen"))
+            .concat(inGroup(apps.slice(8), "Meer apps"));
+    }
+
+    // --- Gevonden letters oplichten ---------------------------------------------
+    // Eerst het hele zoekwoord als stuk tekst, dan elk woord apart, en anders
+    // de losse letters op volgorde (zoals de fuzzy-score ze ook vindt).
+    readonly property string highlightNeedle: prefix === "" ? String(query || "").trim()
+        : (prefix === "@" || prefix === "/" ? term : "")
+
+    function escapeStyled(text) {
+        return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function matchMarks(label, needle) {
+        let low = String(label).toLowerCase();
+        let n = String(needle || "").toLowerCase().trim();
+        let marks = [];
+        for (let i = 0; i < low.length; i++) marks.push(false);
+        if (n === "" || low === "") return marks;
+        let at = low.indexOf(n);
+        if (at >= 0) {
+            for (let i = at; i < at + n.length; i++) marks[i] = true;
+            return marks;
+        }
+        let words = n.split(/\s+/);
+        let allWords = true;
+        for (let w = 0; w < words.length && allWords; w++) {
+            let word = words[w];
+            let pos = -1;
+            for (let from = low.indexOf(word); from >= 0; from = low.indexOf(word, from + 1)) {
+                if (from === 0 || !/[a-z0-9]/.test(low.charAt(from - 1))) { pos = from; break; }
+                if (pos < 0) pos = from;
+            }
+            if (pos < 0) allWords = false;
+            else for (let i = pos; i < pos + word.length; i++) marks[i] = true;
+        }
+        if (allWords) return marks;
+        for (let i = 0; i < marks.length; i++) marks[i] = false;
+        let letters = n.replace(/\s+/g, "");
+        let qi = 0;
+        for (let i = 0; i < low.length && qi < letters.length; i++) {
+            if (low.charAt(i) === letters.charAt(qi)) { marks[i] = true; qi++; }
+        }
+        if (qi < letters.length) for (let i = 0; i < marks.length; i++) marks[i] = false;
+        return marks;
+    }
+
+    function highlightLabel(label) {
+        let s = String(label || "");
+        let marks = matchMarks(s, highlightNeedle);
+        let open = "<font color=\"" + String(mocha.primary) + "\"><b>";
+        let out = "";
+        let inMark = false;
+        for (let i = 0; i < s.length; i++) {
+            if (marks[i] && !inMark) { out += open; inMark = true; }
+            if (!marks[i] && inMark) { out += "</b></font>"; inMark = false; }
+            out += escapeStyled(s.charAt(i));
+        }
+        if (inMark) out += "</b></font>";
+        return out;
     }
 
     function resultKey(result) {
@@ -784,7 +879,7 @@ FocusScope {
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: searchInput.text === ""
-                        text: "Zoek een app…"
+                        text: "Zoek apps, acties, vensters, instellingen…"
                         font: searchInput.font
                         color: mocha.subtext0
                     }
@@ -836,17 +931,43 @@ FocusScope {
                 color: mocha.subtext0
             }
 
-            delegate: Rectangle {
+            delegate: Item {
                 id: row
                 required property int index
                 required property var modelData
                 readonly property bool current: index === root.selectedIndex
                 readonly property bool isApp: modelData.kind === "app"
                 readonly property bool selectable: modelData.kind !== "none"
+                readonly property string groupTitle: root.groupTitleAt(index)
+                readonly property int headerHeight: groupTitle !== "" ? root.groupHeaderHeight : 0
+                readonly property bool marked: root.highlightNeedle !== "" && selectable && !modelData.emoji
                 width: appList.width
+                height: 44 + headerHeight
+
+                // Groepkopje boven de eerste rij van een groep.
+                Text {
+                    x: 10
+                    width: parent.width - 20
+                    height: row.headerHeight
+                    visible: row.headerHeight > 0
+                    verticalAlignment: Text.AlignBottom
+                    bottomPadding: 4
+                    text: row.groupTitle
+                    elide: Text.ElideRight
+                    font.family: ThemeConfig.uiFont
+                    font.pixelSize: 11
+                    font.weight: Font.Medium
+                    font.letterSpacing: 0.4
+                    color: mocha.subtext0
+                }
+
+                Rectangle {
+                id: rowBg
+                y: row.headerHeight
+                width: parent.width
                 height: 44
                 radius: root.rowCornerRadius
-                color: current && selectable ? root.rowActive : (rowMouse.containsMouse && selectable ? root.rowHover : "transparent")
+                color: row.current && row.selectable ? root.rowActive : (rowMouse.containsMouse && row.selectable ? root.rowHover : "transparent")
                 Behavior on color { ColorAnimation { duration: ThemeConfig.durationToken("fast") } }
 
                 RowLayout {
@@ -882,7 +1003,8 @@ FocusScope {
                         spacing: 1
                         Text {
                             Layout.fillWidth: true
-                            text: row.modelData.label
+                            text: row.marked ? root.highlightLabel(row.modelData.label) : row.modelData.label
+                            textFormat: row.marked ? Text.StyledText : Text.PlainText
                             elide: Text.ElideRight
                             font.family: ThemeConfig.uiFont
                             font.pixelSize: 14
@@ -941,6 +1063,7 @@ FocusScope {
                     }
                     onEntered: if (root.pointerLive) root.selectIndex(row.index)
                     onClicked: root.activateResult(row.modelData)
+                }
                 }
             }
         }
