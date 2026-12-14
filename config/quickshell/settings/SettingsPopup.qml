@@ -101,6 +101,8 @@ Item {
         { label: "Start", icon: "󰋜", pages: [16], pageLabels: ["Start"], extra: [], extraLabels: [], keywords: "start begin home overzicht alles" },
         { label: "Uiterlijk", icon: "󰏘", pages: [17], pageLabels: ["Uiterlijk"], extra: [1, 2], extraLabels: ["Kleurstijl en contrast", "Alle onderdelen"],
           keywords: "uiterlijk thema kleur accent licht donker rond rondheid hoeken ruimte gaps lettertype font matugen icoon strook vorm blur effecten aanpassen origineel" },
+        { label: "Modules", icon: "󰐱", pages: [22], pageLabels: ["Modules"], extra: [], extraLabels: [],
+          keywords: "modules onderdelen aan uit schakelen uitzetten aanzetten zijbalk rail launcher eiland meldingen popups controlecentrum dock spiekbriefje super klok muziek speler draaitafel cassette discman screensaver lichtvlek gloed zoom zoomknop vensterkaders neon" },
         { label: "Bureaublad", icon: "󰕮", pages: [18], pageLabels: ["Bureaublad"], extra: [15], extraLabels: ["Zijbalk-indeling"],
           keywords: "bureaublad zijbalk rail verbergen indeling tegels scrollen scrollstrook ruimtelijk werkvlak vanzelf spel gaming batterij delen speler plaat cassette discman volgorde tweede rail apps werkruimtes vastklikken snap" },
         { label: "Schermen", icon: "󰍹", pages: [6], pageLabels: ["Schermen"], extra: [0], extraLabels: ["Per scherm"],
@@ -113,8 +115,6 @@ Item {
           keywords: "invoer toetsenbord touchpad muis scroll scrollen rechtsklik dead keys sneltoets sneltoetsen keybind keybinds toets binding" },
         { label: "Meldingen en rust", icon: "󰂛", pages: [19], pageLabels: ["Meldingen en rust"], extra: [], extraLabels: [],
           keywords: "meldingen notificaties niet storen dnd rust nachtlicht warm avond schema per app stil nooit altijd" },
-        { label: "Modules", icon: "󰐱", pages: [22], pageLabels: ["Modules"], extra: [], extraLabels: [],
-          keywords: "modules onderdelen aan uit schakelen uitzetten aanzetten klok muziek bureaublad lichtvlek gloed zoom zoomknop" },
         { label: "Systeem", icon: "󰒓", pages: [10, 9, 11, 20, 21, 12, 13], pageLabels: ["Energie en sessie", "Tijd en weer", "Updates", "Back-up", "Ruimte", "Onderhoud", "Over"], extra: [], extraLabels: [],
           keywords: "ruimte schijfruimte vol opruimen cache prullenbak docker spotify back-up backup versies terughalen terugdraaien herstel gezondheid schijf schijven smart opstart kernel systeem sessie idle vergrendelen lock slaap suspend energie power profiel uitloggen weer tijd datum klok notatie formaat api openweather locatie updates update pakketten onderhoud geavanceerd herstart herladen matugen verwijderen over versie" }
     ]
@@ -230,6 +230,9 @@ Item {
         "geavanceerd": 12, "advanced": 12, "onderhoud": 12, "over": 13, "about": 13
     })
 
+    // Module die Modules moet openen zodra die pagina geladen is.
+    property string pendingModule: ""
+
     function openNamedPage(name) {
         let key = String(name || "").trim().toLowerCase();
         if (key === "") return;
@@ -244,6 +247,11 @@ Item {
                 return;
             }
             expandSection(editor);
+        }
+        // "modules/eiland": Modules op de pagina van die module.
+        if (key === "modules" || key === "module" || key === "onderdelen") {
+            pendingModule = slash > 0 ? String(name).trim().toLowerCase().substring(slash + 1) : "";
+            if (modulesLoader.item) modulesLoader.item.openModuleNamed(pendingModule);
         }
         let page = pageNames[key];
         if (page === undefined && /^[0-9]+$/.test(key)) page = parseInt(key);
@@ -3184,10 +3192,15 @@ Item {
                     onLoaded: { item.unit = root.s(100) / 100; item.pageRequested.connect(root.openNamedPage); }
                 }
                 Loader {
+                    id: modulesLoader
                     anchors.fill: parent
                     active: root.currentPage === 22
                     source: "ModulesPage.qml"
-                    onLoaded: { item.unit = root.s(100) / 100; item.pageRequested.connect(root.openNamedPage); }
+                    onLoaded: {
+                        item.unit = root.s(100) / 100;
+                        item.pageRequested.connect(root.openNamedPage);
+                        item.openModuleNamed(root.pendingModule);
+                    }
                 }
                 Loader {
                     anchors.fill: parent

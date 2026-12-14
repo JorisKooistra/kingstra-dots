@@ -209,43 +209,20 @@ Item {
             Text { text: "Bureaublad"; color: root.c.text; font.family: ThemeConfig.uiFont; font.pixelSize: 24; font.bold: true }
             Note { text: "Hoe je desktop werkt. Thema en wallpaper kies je met Super+A; de wallpaperkiezer stel je hieronder in." }
 
+            // Zijbalk, speler en de andere onderdelen hebben nu elk een eigen
+            // pagina onder Modules.
             SimpleCard {
                 colors: root.c
-                glyph: "󰕮"
-                heading: "Zijbalk"
-                hint: root.screenName ? "Geldt voor " + root.screenName + " in de stand " + root.standName + "." : "Geen scherm gevonden."
-                SimpleSwitch {
-                    colors: root.c
-                    label: "Verbergen als je hem niet gebruikt"
-                    hint: "Raak de rand van het scherm aan om hem terug te halen."
-                    checked: root.autohide
-                    allowed: !!root.screenName && !ScreenProfiles.busy
-                    blockedReason: "Even geduld, de vorige wijziging wordt nog bewaard."
-                    onToggled: (on) => root.setScreen("rail.autohide", on)
-                }
-                Note { text: "Wat staat erin"; color: root.c.text; font.pixelSize: 13; font.weight: Font.DemiBold }
+                glyph: "󰐱"
+                heading: "Zijbalk, klok, speler en meer"
+                hint: "Elk onderdeel heeft nu een eigen pagina onder Modules, met aan/uit en zijn instellingen."
                 Flow {
                     Layout.fillWidth: true
                     spacing: 7
-                    Repeater {
-                        model: [{id: "workspaces", title: "Werkruimtes"}, {id: "clock", title: "Klok"}, {id: "volume", title: "Geluid"}, {id: "network", title: "Netwerk"}, {id: "bluetooth", title: "Bluetooth"}, {id: "battery", title: "Batterij"}, {id: "notifications", title: "Meldingen"}, {id: "media_controls", title: "Media"}, {id: "updates", title: "Updates"}, {id: "cpu_temp", title: "Systeem"}]
-                        delegate: SimpleChip {
-                            required property var modelData
-                            colors: root.c
-                            label: modelData.title
-                            glyph: chosen ? "󰄬" : ""
-                            chosen: root.modules.indexOf(modelData.id) >= 0
-                            allowed: !!root.screenName && !ScreenProfiles.busy
-                            onTriggered: root.toggleModule(modelData.id)
-                        }
-                    }
-                }
-                Flow {
-                    Layout.fillWidth: true
-                    spacing: 7
-                    SimpleChip { colors: root.c; glyph: "󰕮"; label: "Volgorde, tweede zijbalk en eigen apps…"; onTriggered: root.pageRequested("rail") }
-                    SimpleChip { colors: root.c; glyph: "󰍹"; label: "Per scherm anders…"; onTriggered: root.pageRequested("perscherm") }
-                    SimpleChip { colors: root.c; glyph: "󰑓"; label: "Standaard herstellen"; allowed: !!root.screenName && !ScreenProfiles.busy; onTriggered: ScreenProfiles.action(["reset", root.screenName]) }
+                    SimpleChip { colors: root.c; glyph: "󰕮"; label: "Zijbalk…"; onTriggered: root.pageRequested("modules/zijbalk") }
+                    SimpleChip { colors: root.c; glyph: "󰥔"; label: "Klok en muziek…"; onTriggered: root.pageRequested("modules/bureaublad") }
+                    SimpleChip { colors: root.c; glyph: "󰝚"; label: "Speler…"; onTriggered: root.pageRequested("modules/speler") }
+                    SimpleChip { colors: root.c; glyph: "󰐱"; label: "Alle modules…"; onTriggered: root.pageRequested("modules") }
                 }
             }
 
@@ -302,19 +279,6 @@ Item {
                     hint: "In Teams, de browser of een opname. Meldingen komen daarna gewoon binnen."
                     checked: root.autoRules.share !== false
                     onToggled: (on) => root.setAutoRule("share", on)
-                }
-            }
-
-            SimpleCard {
-                colors: root.c
-                glyph: "󰝚"
-                heading: "Speler op het bureaublad"
-                hint: "Klik op de speler voor de grote weergave. Geldt voor dit thema."
-                SimpleChoice {
-                    colors: root.c
-                    options: [{id: "theme", title: "Bij thema"}, {id: "vinyl", title: "Plaat"}, {id: "cassette", title: "Cassette"}, {id: "discman", title: "Discman"}, {id: "cover", title: "Hoes"}]
-                    current: PlayerChoice.current !== "" ? PlayerChoice.current : "theme"
-                    onPicked: (value) => PlayerChoice.set(value)
                 }
             }
 

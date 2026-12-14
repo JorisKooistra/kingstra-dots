@@ -39,8 +39,11 @@ Item {
     // ook in het eiland, met hun knop "Ongedaan maken". "feedback": false
     // in island.json geeft de oude kaart rechtsboven terug.
     property bool feedbackEnabled: true
-    readonly property bool handlesFeedback: feedbackEnabled
-    readonly property bool handlesNotifications: notificationsEnabled
+    // Module "eiland" (Instellingen › Modules): uit = het eiland toont
+    // niets en meldingen/bevestigingen gaan terug naar hun eigen kaartjes.
+    readonly property bool moduleOn: ShellModules.on("eiland")
+    readonly property bool handlesFeedback: feedbackEnabled && moduleOn
+    readonly property bool handlesNotifications: notificationsEnabled && moduleOn
     // Matte houdt muziek achter het kleine bar-icoon. OSD, meldingen en
     // privacy-indicatoren blijven kort zichtbaar als losse afgeronde kaart.
     readonly property bool floatingIsland: ThemeConfig.theme === "matte"
@@ -91,7 +94,7 @@ Item {
     property bool suppressed: false
 
     readonly property string mode: {
-        if (suppressed) return "";
+        if (suppressed || !moduleOn) return "";
         // Een toetsdruk gaat voor: je wilt meteen zien wat je deed.
         if (osdActive) return "osd";
         if (fbActive) return "feedback";
@@ -183,7 +186,7 @@ Item {
         }
         if (token === osdLastToken) return;
         osdLastToken = token;
-        if (!osdEnabled || !onFocusedScreen()) return;
+        if (!osdEnabled || !moduleOn || !onFocusedScreen()) return;
         osdKind = String(payload.kind || "volume");
         osdValue = Math.max(0, Math.min(100, Number(payload.value)));
         osdMuted = payload.muted === true;
@@ -205,7 +208,7 @@ Item {
     // FeedbackToast. Het bestand is één korte regel.
     Timer {
         interval: TmpWatch.pollInterval(90)
-        running: root.osdEnabled
+        running: root.osdEnabled && root.moduleOn
         repeat: true
         onTriggered: osdFile.reload()
     }
@@ -366,7 +369,7 @@ Item {
     }
     Timer {
         interval: 3000
-        running: root.liveEnabled
+        running: root.liveEnabled && root.moduleOn
         repeat: true
         triggeredOnStart: true
         onTriggered: if (!probe.running) probe.running = true

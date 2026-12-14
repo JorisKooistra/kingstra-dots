@@ -461,6 +461,13 @@ FocusScope {
         return list.map(r => Object.assign({}, r, { group: group }));
     }
 
+    // Wat de launcher bij gewoon typen laat zien (Instellingen › Modules › Launcher).
+    readonly property bool showRecent: ShellModules.opt("launcher", "recent", true)
+    readonly property bool showCalc: ShellModules.opt("launcher", "rekenen", true)
+    readonly property bool showActions: ShellModules.opt("launcher", "acties", true)
+    readonly property bool showWindows: ShellModules.opt("launcher", "vensters", true)
+    readonly property bool showSettings: ShellModules.opt("launcher", "instellingen", true)
+
     readonly property var results: {
         if (helpOpen) {
             return inGroup(prefixModes.map(mode => ({kind: "mode", icon: mode.icon,
@@ -471,14 +478,14 @@ FocusScope {
         }
         if (prefix !== "") return prefixResults;
         let apps = filtered.map(app => ({kind: "app", label: app.name, app: app}));
-        if (query.trim() === "") return inGroup(recentResults, "Recent").concat(inGroup(apps, "Apps"));
+        if (query.trim() === "") return inGroup(showRecent ? recentResults : [], "Recent").concat(inGroup(apps, "Apps"));
         let actions = filteredActions.map(action => ({kind: "action", icon: action.icon,
                 label: action.label, detail: action.detail, action: action}));
-        return inGroup(inlineCalc, "Rekenen")
+        return inGroup(showCalc ? inlineCalc : [], "Rekenen")
             .concat(inGroup(apps.slice(0, 8), "Apps"))
-            .concat(inGroup(actions.concat(filteredMenu), "Acties"))
-            .concat(inGroup(filteredWindows, "Open vensters"))
-            .concat(inGroup(filteredSettings, "Instellingen"))
+            .concat(inGroup(showActions ? actions.concat(filteredMenu) : [], "Acties"))
+            .concat(inGroup(showWindows ? filteredWindows : [], "Open vensters"))
+            .concat(inGroup(showSettings ? filteredSettings : [], "Instellingen"))
             .concat(inGroup(apps.slice(8), "Meer apps"));
     }
 

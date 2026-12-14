@@ -15,6 +15,11 @@ Item {
     property real openProgress: open ? 1.0 : 0.0
     readonly property bool hovered: panelHover.hovered
     onSourceEntryIdChanged: {
+        // Paneel van een module die uit staat (Instellingen › Modules): niet openen.
+        if (sourceEntryId !== "" && !ShellModules.panelAllowed(sourceEntryId)) {
+            sourceEntryId = "";
+            return;
+        }
         if (sourceEntryId !== "tophover") stickyTopHover = false;
         if (sourceEntryId !== holdEntryId) holdEntryId = "";
         if (sourceEntryId !== "") {

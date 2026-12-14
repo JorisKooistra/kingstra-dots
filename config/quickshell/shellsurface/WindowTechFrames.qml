@@ -26,6 +26,7 @@ Item {
     property int monitorId: -1
 
     readonly property bool active: String(ThemeConfig.theme || ThemeConfig.styleFamily || "").toLowerCase() === "neon"
+        && ShellModules.on("vensterkaders")
     readonly property color accentA: mocha.accent2 || mocha.teal || "#4de8f2"
     readonly property color accentB: mocha.accent3 || mocha.pink || "#ff4fd8"
 

@@ -245,7 +245,7 @@ Scope {
                     topInset: chrome.stripHeight
                     // Het eiland toont meldingen zelf; staat dat uit, dan
                     // komen deze kaartjes terug.
-                    suppressed: island.handlesNotifications
+                    suppressed: island.handlesNotifications || !ShellModules.on("meldingen")
                 }
 
                 // Het Kingstra-eiland onder het midden van de balk: OSD,
@@ -266,7 +266,7 @@ Scope {
                     mocha: mocha
                     bottomInset: ThemeConfig.barStatusStripEnabled && ThemeConfig.barStatusStripEdge === "bottom"
                         ? chrome.stripHeight : chrome.shellBorderWidth
-                    suppressed: panelHost.open && panelHost.visualEdge === "bottom"
+                    suppressed: (panelHost.open && panelHost.visualEdge === "bottom") || !ShellModules.on("dock")
                 }
 
                 // Klik-buiten-om-te-sluiten. De geometrie is bewust aan de

@@ -12,9 +12,11 @@ Versions follow `YYYY.MM.N` (year, month, release within that month). The curren
 - Draaitafel, walkman en discman gaven bij elke opbouw "Unable to assign [undefined]": kleine onderdelen lazen de maat van hun ouder voordat die er was. Ze lezen nu een vaste maat.
 - Een actieknop in een melding gaf "card is not defined" als de app de melding al opruimde. De melding schuift nu eerst weg en voert dan de actie uit.
 
-### Modules: onderdelen van de shell los aan/uit
-- Nieuw tabblad **Modules** in Instellingen (ook via zoeken op "modules" of `open settings modules`). Eerste drie onderdelen: klok en muziek op het bureaublad, lichtvlek bij schuiven en de zoomknop. Uit = niet geladen; de bar volgt de schakelaar meteen.
-- De lijst staat op één plek (`config/quickshell/ShellModules.qml`), keuzes in `~/.local/state/kingstra/modules.json`. Alles staat standaard aan, dus er verandert niets tot je iets uitzet.
+### Modules: elk onderdeel van de shell met een eigen pagina
+- Instellingen › **Modules** werkt nu zoals bij Cykler: een lijst per groep (Balk en panelen, Bureaublad) met per module of hij aan staat. Een rij opent de pagina van die module: bovenaan **Aan**, daaronder zijn eigen instellingen.
+- Twaalf modules: Zijbalk, Launcher (welke groepen hij toont), Eiland (volume, meldingen, muziek, bevestigingen apart), Meldingen-popups (met niet storen), Controlecentrum, Dock, Spiekbriefje bij Super (hoe lang vasthouden), Klok en muziek (plek van de klok, mediakaart), Speler (welke speler, screensaver), Lichtvlek, Zoomknop, Vensterkaders (Neon).
+- Zijbalk en speler staan niet meer op Bureaublad maar onder Modules; Bureaublad heeft knoppen ernaartoe. `kingstra settings modules/eiland` opent meteen een module, `kingstra module <naam> aan|uit` zet er een aan of uit.
+- Alles staat standaard zoals het was. Keuzes in `~/.local/state/kingstra/modules.json`; de lijst zelf in `config/quickshell/ShellModules.qml` (nieuwe module = één regel plus een pagina in `settings/modules/`).
 
 ### Zwevende vensters liggen op het werkblad
 - Een zwevend venster staat niet meer vast op het scherm: scroll je het werkvlak (toetsen, Super+middelmuis, touchpad), dan schuift het precies even ver mee, net als de tegels.

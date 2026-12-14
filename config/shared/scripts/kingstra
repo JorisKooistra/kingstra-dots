@@ -79,6 +79,7 @@ Openen
   menu                     toetsenbordmenu voor alles (Super+Alt+Spatie)
   widgets aan|uit|klok <plek>  bureaubladklok en media (plek: linksboven, rechtsboven, midden, linksonder, rechtsonder)
   eiland [osd|meldingen|live] aan|uit  wat het eiland onder de balk toont
+  module [<naam> aan|uit]  shell-modules aan/uit (zie Instellingen › Modules)
   indeling [naam|scroll|volgende|vorige|kies]  indeling van deze werkruimte (tegels, 50-50, 70-30, midden, kolommen, scrollen, focus)
   kladblok [stuur]         kladblok tonen, of het actieve venster erheen sturen
   parkeer [terug|lijst]    actief venster parkeren (minimaliseren) of terughalen
@@ -222,6 +223,34 @@ except Exception:
     data = {}
 data["springs"] = value
 json.dump(data, open(path, "w"))
+PY
+        ;;
+    module|modules)
+        # Shell-modules aan/uit (zelfde lijst als Instellingen › Modules).
+        # Zonder argumenten: de stand van alles wat je zelf koos.
+        file="${XDG_STATE_HOME:-$HOME/.local/state}/kingstra/modules.json"
+        mkdir -p "$(dirname "$file")"
+        python3 - "$file" "${1:-}" "${2:-}" <<'PY'
+import json, os, sys
+path, mod, value = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    data = json.load(open(path))
+except Exception:
+    data = {}
+if not mod:
+    for key, entry in sorted(data.items()):
+        on = entry if isinstance(entry, bool) else (entry or {}).get("aan")
+        print(f"{key}: {'standaard' if on is None else 'aan' if on else 'uit'}")
+    sys.exit(0)
+if value not in ("aan", "uit", "on", "off"):
+    sys.exit("gebruik: kingstra module <naam> aan|uit")
+entry = data.get(mod)
+entry = {"aan": entry} if isinstance(entry, bool) else dict(entry or {})
+entry["aan"] = value in ("aan", "on")
+data[mod] = entry
+tmp = path + ".tmp"
+json.dump(data, open(tmp, "w"), indent=2)
+os.replace(tmp, path)
 PY
         ;;
     eiland|island)
