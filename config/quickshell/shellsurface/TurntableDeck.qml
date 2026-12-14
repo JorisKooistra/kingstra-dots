@@ -572,9 +572,10 @@ Item {
             model: 9
             Rectangle {
                 required property int index
-                x: -parent.width * 0.35
+                // Vaste id i.p.v. parent: bij aanmaken is parent nog leeg.
+                x: -pitchFader.width * 0.35
                 y: index * (pitchFader.height / 8)
-                width: index === 4 ? parent.width * 0.3 : parent.width * 0.18
+                width: index === 4 ? pitchFader.width * 0.3 : pitchFader.width * 0.18
                 // In perspectief valt een lijn van 1 px uiteen in puntjes.
                 height: Math.max(2, Math.round(table.height * 0.004))
                 color: table.skin.brandColor

@@ -671,8 +671,10 @@ FocusScope {
                             label: String(modelData.text || "")
                             accent: card.accent
                             onTriggered: {
-                                modelData.invoke();
+                                // Eerst weg-animatie starten: invoke() kan deze
+                                // knop (en card) direct opruimen.
                                 card.leave();
+                                modelData.invoke();
                             }
                         }
                     }

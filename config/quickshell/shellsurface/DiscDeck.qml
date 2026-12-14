@@ -419,6 +419,7 @@ Item {
     }
     // As met klem: steekt door het gat van de cd en draait niet zichtbaar.
     Rectangle {
+        id: spindleBox
         x: deck.winCX - width / 2
         y: deck.winCY - height / 2
         width: deck.cdD * 0.23
@@ -444,11 +445,11 @@ Item {
             Rectangle {
                 required property int index
                 readonly property real a: index * 2.094 - 1.57
-                width: Math.max(1.5, parent.width * 0.12)
+                width: Math.max(1.5, spindleBox.width * 0.12)
                 height: width
                 radius: width / 2
-                x: parent.width / 2 + Math.cos(a) * parent.width * 0.36 - width / 2
-                y: parent.height / 2 + Math.sin(a) * parent.width * 0.36 - height / 2
+                x: spindleBox.width / 2 + Math.cos(a) * spindleBox.width * 0.36 - width / 2
+                y: spindleBox.height / 2 + Math.sin(a) * spindleBox.width * 0.36 - height / 2
                 color: deck.look === "paper" ? deck.mocha.text : Qt.lighter(deck.skin.metal, 1.2)
             }
         }

@@ -4,6 +4,10 @@ Versions follow `YYYY.MM.N` (year, month, release within that month). The curren
 
 ## Unreleased
 
+### Foutmeldingen in het shell-log opgeruimd
+- Draaitafel, walkman en discman gaven bij elke opbouw "Unable to assign [undefined]": kleine onderdelen lazen de maat van hun ouder voordat die er was. Ze lezen nu een vaste maat.
+- Een actieknop in een melding gaf "card is not defined" als de app de melding al opruimde. De melding schuift nu eerst weg en voert dan de actie uit.
+
 ### Modules: onderdelen van de shell los aan/uit
 - Nieuw tabblad **Modules** in Instellingen (ook via zoeken op "modules" of `open settings modules`). Eerste drie onderdelen: klok en muziek op het bureaublad, lichtvlek bij schuiven en de zoomknop. Uit = niet geladen; de bar volgt de schakelaar meteen.
 - De lijst staat op één plek (`config/quickshell/ShellModules.qml`), keuzes in `~/.local/state/kingstra/modules.json`. Alles staat standaard aan, dus er verandert niets tot je iets uitzet.

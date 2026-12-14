@@ -399,6 +399,7 @@ Item {
 
     // The plinth stays still while platter, grooves and label rotate.
     Rectangle {
+        id: plinthBox
         anchors.fill: parent
         radius: deck.paperDeck ? 5 : 12
         visible: deck.showPlinth && deck.vinyl > 0.01
@@ -411,8 +412,8 @@ Item {
             Rectangle {
                 required property int index
                 x: 5
-                y: 5 + index * (parent.height - 10) / 8
-                width: parent.width - 10
+                y: 5 + index * (plinthBox.height - 10) / 8
+                width: plinthBox.width - 10
                 height: 1
                 color: Qt.alpha(deck.mocha.peach, index % 2 ? 0.10 : 0.06)
             }
@@ -422,8 +423,8 @@ Item {
             Rectangle {
                 required property int index
                 width: 3; height: 3; radius: 1.5
-                x: index % 2 ? parent.width - 7 : 4
-                y: index < 2 ? 4 : parent.height - 7
+                x: index % 2 ? plinthBox.width - 7 : 4
+                y: index < 2 ? 4 : plinthBox.height - 7
                 color: deck.mocha.overlay2
             }
         }
