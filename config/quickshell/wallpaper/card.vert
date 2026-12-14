@@ -13,6 +13,8 @@ layout(std140, binding = 0) uniform buf {
     float borderWidth;
     float imageOpacity;
     vec4 curveParams;
+    vec4 wedge;
+    float wedgeReach;
 };
 void main() {
     vec4 position = qt_Vertex;

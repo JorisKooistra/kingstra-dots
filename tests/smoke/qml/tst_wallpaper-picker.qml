@@ -252,6 +252,7 @@ Item {
         function test_hover_lights_and_labels_all_shapes_without_changing_selection() {
             for (let shape of ["slices", "hex", "wall", "mosaic", "coverflow", "orbit", "fan"]) {
                 hoverCard.shape = shape;
+                hoverCard.wedge = shape === "fan" ? Qt.vector4d(-0.6, 0.6, hoverCard.width, hoverCard.height / 2) : Qt.vector4d(0, 0, 0, 0);
                 hoverCard.visible = true;
                 wait(25); // Let the exposed item reach the offscreen scene first.
                 mouseMove(hoverCard, hoverCard.width / 2, hoverCard.height / 2, 5);
@@ -502,18 +503,28 @@ Item {
                 verify(!carousel.moving, mode + " motion did not stop: " + JSON.stringify(carousel.inspect()));
             }
         }
-        function test_fan_opens_the_chosen_card_and_fans_out_the_rest() {
+        function test_fan_wedges_meet_at_the_right_pivot_and_open_from_it() {
             fakeController.mode = "fan";
             fakeController.selected = 0;
             carousel.positionSelected(false);
-            wait(400);
-            verify(carousel.fan);
-            fuzzyCompare(carousel.inspect().currentWidth, carousel.fanExpanded, 1);
-            fuzzyCompare(carousel.fanAngle(0), 0, 0.001);
-            verify(carousel.fanAngle(1) > carousel.fanStep);
-            fuzzyCompare(carousel.fanAngle(-2), -carousel.fanAngle(2), 0.001);
+            carousel.openFan();
+            compare(carousel.fanOpen, 0);
+            // Bij het openen is de gekozen wallpaper nog schermvullend en
+            // liggen de repen plat in het midden.
+            verify(carousel.fanEdge(0.5, true) > Math.PI / 2);
+            fuzzyCompare(carousel.fanEdge(1.5, false), 0, 0.001);
+            tryCompare(carousel, "fanOpen", 1, 1500);
+            fuzzyCompare(carousel.fanEdge(0.5, true), carousel.fanHalf, 0.0001);
+            fuzzyCompare(carousel.fanEdge(-0.5, true), -carousel.fanHalf, 0.0001);
+            // Buren sluiten precies aan en blijven binnen een halve cirkel.
+            fuzzyCompare(carousel.fanEdge(0.5, false), carousel.fanEdge(0.5, true), 0.0001);
+            verify(carousel.fanEdge(1.5, false) > carousel.fanHalf);
+            verify(carousel.fanEdge(carousel.fanSide + 0.5, false) <= Math.PI / 2 + 0.06);
+            let wedge = Qt.vector4d(-carousel.fanHalf, carousel.fanHalf, carousel.fanPivotX, carousel.fanPivotY);
+            verify(Logic.wedgeContains(carousel.width * 0.3, carousel.height / 2, wedge, 1e6));
+            verify(!Logic.wedgeContains(carousel.width * 0.9, 4, wedge, 1e6));
             let point = carousel.selectionPoint();
-            fuzzyCompare(point.x, carousel.width / 2, 2);
+            verify(point.x >= 0 && point.x <= carousel.width);
             fakeController.mode = "hex";
             carousel.positionSelected(false);
         }

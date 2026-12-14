@@ -34,6 +34,16 @@ function compareColors(a, b) {
 
 function modulo(value, count) { return count ? ((value % count) + count) % count : 0; }
 
+// Waaier: ligt (x, y) in de taartpunt? wedge = (hoek onder, hoek boven,
+// punt x, punt y); 0 = recht naar links vanaf het punt, positief = omlaag.
+function wedgeContains(x, y, wedge, reach) {
+    let dx = wedge.z - x, dy = y - wedge.w;
+    let r = Math.sqrt(dx * dx + dy * dy);
+    if (r > reach) return false;
+    let t = Math.atan2(dy, dx);
+    return t >= wedge.x && t <= wedge.y;
+}
+
 function contains(shape, x, y, width, height) {
     if (x < 0 || y < 0 || x > width || y > height || width <= 0 || height <= 0) return false;
     if (shape === "hex") return Math.abs(x - width / 2) + width / (2 * height) * Math.abs(y - height / 2) <= width / 2;

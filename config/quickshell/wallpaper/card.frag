@@ -12,6 +12,8 @@ layout(std140, binding = 0) uniform buf {
     float borderWidth;
     float imageOpacity;
     vec4 curveParams;
+    vec4 wedge;
+    float wedgeReach;
 };
 layout(binding = 1) uniform sampler2D source;
 
@@ -20,7 +22,17 @@ void main() {
     vec2 p = qt_TexCoord0 * size;
     vec2 center = abs(p - size * 0.5);
     float distance;
-    if (shapeKind > 1.5) {
+    if (shapeKind > 2.5) {
+        // Waaier: taartpunt met de punt in (wedge.z, wedge.w), tussen de hoeken
+        // wedge.x en wedge.y (0 = recht naar links, positief = omlaag). Het
+        // beeld zelf draait niet mee. wedgeReach laat de punt vanuit het
+        // draaipunt naar links uitgroeien (openanimatie).
+        vec2 d = vec2(wedge.z - p.x, p.y - wedge.w);
+        float r = length(d);
+        float t = atan(d.y, d.x);
+        distance = max(wedge.x - t, t - wedge.y) * max(r, 1.0);
+        distance = max(distance, r - wedgeReach * length(size));
+    } else if (shapeKind > 1.5) {
         // Flat-top hexagon; normalized edge distances give a uniform outline.
         float slope = size.x / (2.0 * size.y);
         distance = max(center.y - size.y * 0.5,

@@ -15,6 +15,14 @@ Item {
     property real curveX: 0
     property real curveViewportWidth: 0
     property real curveAmount: 0
+    // Waaier: (hoek onder, hoek boven, punt x, punt y), zie WallpaperCarousel.
+    property vector4d wedge: Qt.vector4d(0, 0, 0, 0)
+    property real wedgeReach: 1
+    readonly property bool fanShape: shape === "fan"
+    // Ankerpunt voor naam/knoppen: op de middellijn van de punt.
+    readonly property real fanMid: (wedge.x + wedge.y) / 2
+    readonly property real fanRadius: Math.max(0, wedge.z) * (Math.abs(wedge.y - wedge.x) > 0.3 ? 0.5 : 0.72)
+    readonly property point fanAnchor: Qt.point(wedge.z - fanRadius * Math.cos(fanMid), wedge.w + fanRadius * Math.sin(fanMid))
     property bool interactiveHover: true
     property bool remote: false
     property bool actionBusy: false
@@ -92,10 +100,12 @@ Item {
         readonly property real targetAspect: Math.max(1, width) / Math.max(1, height)
         property vector2d cropScale: Qt.vector2d(Math.min(1, targetAspect / sourceAspect), Math.min(1, sourceAspect / targetAspect))
         property color accent: card.colors.primary
-        property real shapeKind: card.shape === "hex" ? 2 : (card.shape === "slices" ? 1 : 0)
+        property real shapeKind: card.fanShape ? 3 : card.shape === "hex" ? 2 : (card.shape === "slices" ? 1 : 0)
         property real borderWidth: card.highlighted ? 3 : (card.current ? 1 : 0)
         property real imageOpacity: card.highlighted ? 1 : 0.8
         property vector4d curveParams: Qt.vector4d(card.curveX, card.curveViewportWidth, card.curveAmount, 0)
+        property vector4d wedge: card.wedge
+        property real wedgeReach: card.wedgeReach
         mesh: GridMesh {
             resolution: card.curveViewportWidth ? Qt.size(12, 6) : Qt.size(1, 1)
         }
@@ -153,6 +163,8 @@ Item {
         property real borderWidth: effect.borderWidth
         property real imageOpacity: effect.imageOpacity
         property vector4d curveParams: effect.curveParams
+        property vector4d wedge: effect.wedge
+        property real wedgeReach: effect.wedgeReach
         mesh: GridMesh {
             resolution: card.curveViewportWidth ? Qt.size(12, 6) : Qt.size(1, 1)
         }
@@ -167,6 +179,8 @@ Item {
         hoverEnabled: true
         containmentMask: QtObject {
             function contains(point: point): bool {
+                if (card.fanShape)
+                    return Logic.wedgeContains(point.x, point.y + input.y, card.wedge, card.wedgeReach * Math.hypot(card.width, card.height));
                 return Logic.contains(card.shape, point.x, point.y + input.y - card.bend(point.x), card.width, card.height);
             }
         }
@@ -182,13 +196,13 @@ Item {
         // must not submit a second download or wallpaper change.
         onDoubleClicked: event => event.accepted = true
         Grid {
-            x: (card.width - width) / 2
-            y: 10 + card.bend(card.width / 2) - input.y
+            x: card.fanShape ? card.fanAnchor.x - width / 2 : (card.width - width) / 2
+            y: card.fanShape ? card.fanAnchor.y - height - 26 - input.y : 10 + card.bend(card.width / 2) - input.y
             columns: card.width < 150 && card.shape !== "hex" ? 1 : card.actionCount
             spacing: 4
             // Keep the centre of small cards clickable. The persistent footer
             // and preview provide the same actions when inline icons won't fit.
-            visible: (card.remote || !!card.itemData.path) && card.height > 2 * (10 + card.actionsHeight) + 16 && (card.hovered || card.selected)
+            visible: (card.remote || !!card.itemData.path) && card.height > 2 * (10 + card.actionsHeight) + 16 && (card.hovered || card.selected) && (!card.fanShape || card.wedgeReach > 0.95)
             PickerIconButton {
                 id: applyButton
                 visible: card.remote
@@ -233,12 +247,12 @@ Item {
     // Video's herken je zonder te hoveren aan een rond afspeelteken.
     Rectangle {
         objectName: "video-badge"
-        visible: card.isVideo && card.width > 70 && !(card.remote && card.shape === "hex" && (card.hovered || card.selected))
+        visible: card.isVideo && card.width > 70 && !(card.remote && card.shape === "hex" && (card.hovered || card.selected)) && (!card.fanShape || (card.highlighted && card.wedgeReach > 0.95))
         width: card.width < 150 ? 24 : 30
         height: width
         radius: width / 2
-        x: card.shape === "hex" ? (card.width - width) / 2 : 12
-        y: (card.shape === "hex" ? 18 : 12) - card.bend(x + width / 2)
+        x: card.fanShape ? card.fanAnchor.x - width / 2 : card.shape === "hex" ? (card.width - width) / 2 : 12
+        y: card.fanShape ? card.fanAnchor.y - height / 2 : (card.shape === "hex" ? 18 : 12) - card.bend(x + width / 2)
         color: Qt.rgba(card.colors.surface.r, card.colors.surface.g, card.colors.surface.b, 0.82)
         border.width: card.highlighted ? 1 : 0
         border.color: card.colors.primary
@@ -251,14 +265,13 @@ Item {
         }
     }
     Rectangle {
-        anchors.horizontalCenter: card.horizontalCenter
-        anchors.bottom: card.bottom
-        anchors.bottomMargin: (card.shape === "hex" ? 20 : 14) - card.bend(card.width / 2)
-        width: Math.min(card.width - 32, caption.implicitWidth + 24)
+        x: card.fanShape ? card.fanAnchor.x - width / 2 : (card.width - width) / 2
+        y: card.fanShape ? card.fanAnchor.y + 22 : card.height - height - (card.shape === "hex" ? 20 : 14) + card.bend(card.width / 2)
+        width: Math.min(card.width - 32, caption.implicitWidth + 24, card.fanShape ? 360 : 100000)
         height: 28
         radius: 10
         color: card.colors.surface
-        visible: card.captionVisible
+        visible: card.captionVisible && (!card.fanShape || (card.highlighted && card.wedgeReach > 0.95))
         Text {
             id: caption
             anchors.centerIn: parent
