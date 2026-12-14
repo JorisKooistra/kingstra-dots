@@ -14,6 +14,8 @@ Item {
     property string artUrl: ""
     property string trackKey: ""
     property bool playing: false
+    // Bedekt door vensters: animatie stil zetten (spaart CPU/GPU).
+    property bool paused: false
     property bool tracking: false
     property bool canSeek: false
     property real progress: 0
@@ -318,6 +320,7 @@ Item {
 
     MediaVinyl {
         id: vinyl
+        paused: table.paused
         readonly property real side: table.height * 0.98
         width: side
         height: side

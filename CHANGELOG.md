@@ -4,6 +4,9 @@ Versions follow `YYYY.MM.N` (year, month, release within that month). The curren
 
 ## Unreleased
 
+### Bureaubladspeler tekent niet meer onder vensters
+- De cassette, discman en draaitafel op het bureaublad draaiden elk frame door op alle schermen, ook als er vensters overheen lagen (bar ~100% CPU met muziek aan). Staan er vensters op de werkruimte van dat scherm, dan staat de animatie nu stil; zonder vensters draait hij gewoon.
+
 ### Wallpaperwissel: rustige fade en vloeiender op drie schermen
 - De overgang tekent de drie schermen na elkaar in één draad; elk scherm wachtte daarbij op zijn eigen vsync, waardoor de animatie schokte. De gepatchte skwd-paper wacht nu niet meer per scherm (de frame-callbacks bepalen het tempo).
 - Nieuwe overgang `kingstra-fade`: een gewone crossfade van 0,7 s in plaats van een willekeurig druk effect. Wordt alleen gezet als er nog niets gekozen was (of "random").

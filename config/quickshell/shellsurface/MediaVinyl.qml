@@ -18,6 +18,8 @@ Item {
     required property var mocha
     property string artUrl: ""
     property bool playing: false
+    // Bedekt door vensters: animatie stil zetten (spaart CPU/GPU).
+    property bool paused: false
     // 0..1; alleen gebruikt voor de stand van de toonarm.
     property real progress: 0
     // Er is een track met lengte: de arm ligt op de plaat. Anders rust hij.
@@ -87,7 +89,7 @@ Item {
     // Op het ritme van het scherm (FrameAnimation), niet op een losse timer:
     // die liep niet gelijk met de frames en gaf een schokkerige draai.
     FrameAnimation {
-        running: deck.visible && deck.vinyl > 0.01 && (deck.playing || deck.angularVelocity > 0.05)
+        running: deck.visible && !deck.paused && deck.vinyl > 0.01 && (deck.playing || deck.angularVelocity > 0.05)
         onTriggered: {
             let dt = Math.min(0.1, Math.max(0, frameTime));
             let target = deck.playing ? deck.spinSpeed : 0;

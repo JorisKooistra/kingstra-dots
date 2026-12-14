@@ -22,6 +22,8 @@ Item {
     // het deksel springt op, de oude cd schuift eruit en de nieuwe erin.
     property string trackKey: ""
     property bool playing: false
+    // Bedekt door vensters: animatie stil zetten (spaart CPU/GPU).
+    property bool paused: false
     property bool tracking: false
     // Waar de cd staat (0..1), en de lengte in seconden voor de tijd.
     property real position: 0
@@ -171,7 +173,7 @@ Item {
     function spinState() { return { a: discAngle }; }
     function applySpinState(s) { if (s && s.a !== undefined) discAngle = s.a; }
     FrameAnimation {
-        running: deck.visible && ((deck.playing && !deck.swapHold) || deck.searching || deck.angularVelocity > 0.05)
+        running: deck.visible && !deck.paused && ((deck.playing && !deck.swapHold) || deck.searching || deck.angularVelocity > 0.05)
         onTriggered: {
             let dt = Math.min(0.1, Math.max(0, frameTime));
             let target = deck.swapHold ? 0 : deck.searching ? deck.spinSpeed * 2.6 : deck.playing ? deck.spinSpeed : 0;

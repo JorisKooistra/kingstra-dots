@@ -22,6 +22,8 @@ Item {
     property string title: ""
     property string artist: ""
     property bool playing: false
+    // Bedekt door vensters: animatie stil zetten (spaart CPU/GPU).
+    property bool paused: false
     property bool tracking: false
     // Album of hoes-URL; verandert dit, dan wisselt de cassette.
     property string trackKey: ""
@@ -143,7 +145,7 @@ Item {
     readonly property real packL: packFor(1 - tapePos)
     readonly property real packR: packFor(tapePos)
     FrameAnimation {
-        running: deck.visible && (deck.playing || deck.motor > 0.01 || Math.abs(deck.position - deck.tapePos) > 0.0004)
+        running: deck.visible && !deck.paused && (deck.playing || deck.motor > 0.01 || Math.abs(deck.position - deck.tapePos) > 0.0004)
         onTriggered: {
             let dt = Math.min(0.1, Math.max(0, frameTime));
             deck.motor += ((deck.playing && !deck.swapping ? 1 : 0) - deck.motor) * (1 - Math.exp(-dt / 0.25));

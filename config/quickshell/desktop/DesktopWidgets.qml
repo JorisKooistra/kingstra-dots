@@ -446,6 +446,13 @@ Scope {
                             readonly property var parentCard: mediaCard
                             // Onder de schermvullende speler weg, die hier uit groeit.
                             readonly property bool covered: root.stageCovering && root.stageScreen === win.screen
+                            // Staan er vensters op de actieve werkruimte van dit scherm,
+                            // dan ligt de speler eronder: niet elk frame laten tekenen.
+                            readonly property bool buried: {
+                                const hm = win.screen ? Hyprland.monitorFor(win.screen) : null;
+                                const ws = hm ? hm.activeWorkspace : null;
+                                return ws ? ws.toplevels.values.length > 0 : false;
+                            }
                             Layout.preferredWidth: device === "vinyl" || device === "cassette" ? 160 : device === "discman" ? 124 : 120
                             Layout.preferredHeight: 124
                             Component.onCompleted: root.registerDeck(win.screen ? win.screen.name : "", deckSlot)
@@ -465,6 +472,7 @@ Scope {
                                 progress: root.mediaProgress
                                 canSeek: root.mediaCanSeek
                                 volume: root.mediaVolume
+                                paused: deckSlot.buried
                                 rpm: root.vinylRpm
                                 onRpmRequested: value => root.setVinylRpm(value)
                                 onVolumeRequested: value => root.setMediaVolume(value)
@@ -488,6 +496,7 @@ Scope {
                                 trackKey: root.mediaTrackKey
                                 playing: root.playing
                                 position: root.mediaTracking ? root.mediaProgress : 0
+                                paused: deckSlot.buried
                                 onTogglePlay: root.mediaToggle()
                                 opacity: deckSlot.device !== "cassette" ? 0 : (deckSlot.covered ? 0 : 1)
                                 visible: opacity > 0.01
@@ -508,6 +517,7 @@ Scope {
                                 tracking: root.mediaTracking
                                 position: root.mediaProgress
                                 length: root.activePlayer && root.activePlayer.lengthSupported ? Number(root.activePlayer.length || 0) : 0
+                                paused: deckSlot.buried
                                 onTogglePlay: root.mediaToggle()
                                 opacity: deckSlot.device !== "discman" ? 0 : (deckSlot.covered ? 0 : 1)
                                 visible: opacity > 0.01
