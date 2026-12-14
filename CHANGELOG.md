@@ -4,6 +4,10 @@ Versions follow `YYYY.MM.N` (year, month, release within that month). The curren
 
 ## Unreleased
 
+### Updater: wallpaper-renderer bouwen is zichtbaar
+- Moet de gepatchte wallpaper-renderer (eenmalig) gebouwd worden, dan zegt de updater dat erbij met de verwachte duur, in plaats van stil op "patchen" te blijven staan.
+- skwd-daemon herstart alleen nog als de renderer echt veranderde; anders flitst de wallpaper niet meer bij elke update.
+
 ### Foutmeldingen in het shell-log opgeruimd
 - Draaitafel, walkman en discman gaven bij elke opbouw "Unable to assign [undefined]": kleine onderdelen lazen de maat van hun ouder voordat die er was. Ze lezen nu een vaste maat.
 - Een actieknop in een melding gaf "card is not defined" als de app de melding al opruimde. De melding schuift nu eerst weg en voert dan de actie uit.

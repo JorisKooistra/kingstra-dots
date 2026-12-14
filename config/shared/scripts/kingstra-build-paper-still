@@ -20,7 +20,11 @@
 #
 #   kingstra-build-paper-still            bouwen + drop-in zetten
 #   kingstra-build-paper-still --apply    daarna skwd-daemon herstarten en de
-#                                         huidige wallpaper opnieuw toepassen
+#                                         huidige wallpaper opnieuw toepassen,
+#                                         alleen als er echt iets veranderde
+#   kingstra-build-paper-still --needs-build
+#                                         exit 0 als er gebouwd moet worden
+#                                         (de updater meldt dan de bouwtijd)
 set -euo pipefail
 repo="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../.." && pwd)"
 pin=d5f46c462c2a5270a915a85cd68fc00e34c05c8e
@@ -31,10 +35,13 @@ paper_destination="$data/skwd-paper"
 dropin_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/skwd-daemon.service.d"
 dropin="$dropin_dir/20-kingstra-paper-still.conf"
 apply=false
+check=false
 [[ "${1:-}" == "--apply" ]] && apply=true
+[[ "${1:-}" == "--needs-build" ]] && check=true
 
 installed="$(pacman -Q skwd-daemon 2>/dev/null || pacman -Q skwd-daemon-bin 2>/dev/null || true)"
 if [[ "$installed" != *"${pin:0:7}"* ]]; then
+    "$check" && exit 1
     echo "paper-still: skwd-daemon is '${installed:-niet geïnstalleerd}', patch is voor ${pin:0:7}; upstream-binary blijft in gebruik" >&2
     if [[ -f "$dropin" ]]; then
         rm -f -- "$dropin"
@@ -43,9 +50,11 @@ if [[ "$installed" != *"${pin:0:7}"* ]]; then
     exit 1
 fi
 
+if ! "$check"; then
 for tool in git cargo; do
     command -v "$tool" >/dev/null || { echo "paper-still: $tool ontbreekt" >&2; exit 1; }
 done
+fi
 
 digest="$(sha256sum "$patch_file" | cut -d ' ' -f1)"
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/kingstra/paper-still/${pin:0:12}-${digest:0:16}"
@@ -54,8 +63,12 @@ paper_binary="$cache/target/release/skwd-paper"
 with_paper=false
 if [[ -e /usr/lib/libclang.so ]] || compgen -G '/usr/lib/libclang.so.*' >/dev/null; then
     with_paper=true
-else
+elif ! "$check"; then
     echo "paper-still: libclang ontbreekt (pakket clang); overgangsanimatie blijft upstream" >&2
+fi
+if "$check"; then
+    [[ ! -x "$binary" ]] || { "$with_paper" && [[ ! -x "$paper_binary" ]]; }
+    exit
 fi
 mkdir -p "$cache"
 exec 9>"$cache/build.lock"
@@ -79,19 +92,29 @@ if [[ ! -x "$binary" ]] || { "$with_paper" && [[ ! -x "$paper_binary" ]]; }; the
     [[ -x "$binary" ]] || build skwd-paper-still
     # skwd-paper apart: mislukt die build, dan blijft de stilstaande fix staan.
     if "$with_paper" && [[ ! -x "$paper_binary" ]]; then
+        echo "paper-still: skwd-paper bouwen (eenmalig, kan ~15 min duren)" >&2
         build skwd-paper || echo "paper-still: skwd-paper bouwen mislukt; overgangsanimatie blijft upstream" >&2
     fi
 fi
 
 # Atomisch vervangen: een draaiende skwd-paper-still houdt de oude inode vast.
+# changed: alleen dan hoeft skwd-daemon te herstarten (anders flitst de
+# wallpaper bij elke update voor niets).
+changed=false
 mkdir -p "$data"
-install -m 755 "$binary" "$destination.new"
-mv -f -- "$destination.new" "$destination"
+if ! cmp -s "$binary" "$destination"; then
+    install -m 755 "$binary" "$destination.new"
+    mv -f -- "$destination.new" "$destination"
+    changed=true
+fi
 want="[Service]
 Environment=SKWD_PAPER_STILL_BIN=$destination"
 if "$with_paper" && [[ -x "$paper_binary" ]]; then
-    install -m 755 "$paper_binary" "$paper_destination.new"
-    mv -f -- "$paper_destination.new" "$paper_destination"
+    if ! cmp -s "$paper_binary" "$paper_destination"; then
+        install -m 755 "$paper_binary" "$paper_destination.new"
+        mv -f -- "$paper_destination.new" "$paper_destination"
+        changed=true
+    fi
     want+="
 Environment=SKWD_PAPER_BIN=$paper_destination"
 fi
@@ -100,10 +123,11 @@ mkdir -p "$dropin_dir"
 if [[ "$(cat "$dropin" 2>/dev/null)" != "$want" ]]; then
     printf '%s\n' "$want" > "$dropin"
     systemctl --user daemon-reload >/dev/null 2>&1 || true
+    changed=true
 fi
 echo "paper-still: gepatchte binaries in $data (drop-in: $dropin)"
 
-if "$apply"; then
+if "$apply" && "$changed"; then
     systemctl --user restart skwd-daemon.service
     sleep 2
     wall="$(cat "${XDG_CACHE_HOME:-$HOME/.cache}/kingstra/last-wallpaper" 2>/dev/null || true)"

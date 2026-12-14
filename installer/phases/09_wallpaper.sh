@@ -158,7 +158,11 @@ _phase09_build_paper_still() {
         log_dry "Gepatchte skwd-paper-still zou worden gebouwd"
         return 0
     fi
-    bash "$REPO_ROOT/config/shared/scripts/kingstra-build-paper-still" --apply \
+    local script="$REPO_ROOT/config/shared/scripts/kingstra-build-paper-still"
+    if bash "$script" --needs-build 2>/dev/null; then
+        log_step "Wallpaper-renderer bouwen (eenmalig, kan ~15 min duren, niet afbreken)..."
+    fi
+    bash "$script" --apply \
         || log_warn "Gepatchte skwd-paper-still niet beschikbaar; staande schermen tonen de wallpaper samengeperst"
 }
 
