@@ -8,13 +8,15 @@ user_pref("browser.cache.memory.capacity", 524288);
 user_pref("browser.sessionstore.interval", 60000);
 user_pref("browser.sessionstore.max_tabs_undo", 10);
 user_pref("browser.tabs.unloadOnLowMemory", true);
-user_pref("gfx.webrender.compositor", true);
 user_pref("layers.gpu-process.enabled", true);
-// Video via de GPU decoderen (libva-nvidia-driver; LIBVA_DRIVER_NAME en
-// NVD_BACKEND staan in de Hyprland-omgeving) in plaats van op de CPU.
-user_pref("media.ffmpeg.vaapi.enabled", true);
-user_pref("media.hardware-video-decoding.force-enabled", true);
-user_pref("widget.dmabuf.force-enabled", true);
+// NVIDIA + Wayland: dmabuf-buffers en de native WebRender-compositor
+// geforceerd aan lieten Firefox 162 met driver 580.196.11 crashen
+// ("Failed to obtain buffer", "Fallback configurations exhausted").
+// Expliciet uit, zodat oude waarden in prefs.js ook overschreven worden.
+user_pref("gfx.webrender.compositor", false);
+user_pref("widget.dmabuf.force-enabled", false);
+user_pref("media.ffmpeg.vaapi.enabled", false);
+user_pref("media.hardware-video-decoding.force-enabled", false);
 user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
 // De nieuwe-tabbladpagina krijgt het thema (userContent.css); zonder
 // advertenties en nieuwsfeed blijft alleen de zoekbalk en je snelkoppelingen.
