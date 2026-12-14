@@ -4,6 +4,12 @@ Versions follow `YYYY.MM.N` (year, month, release within that month). The curren
 
 ## Unreleased
 
+### Schermopname werkt weer, ook op het staande scherm
+- Een gebied dat over twee schermen liep, liet wf-recorder meteen stoppen terwijl je wel "Opname loopt" zag, en er kwam geen bestand. Het gebied wordt nu bijgesneden tot het scherm waar je begon te slepen (melding zegt welk scherm).
+- **Heel scherm** op het staande scherm rekende breedte en hoogte verkeerd om; opnemen gaat nu per scherm met `-o`.
+- Opnames van een gedraaid scherm kwamen gekanteld uit (Hyprland levert ze al rechtop, wf-recorder draaide nog eens). Dat dubbele draaien staat nu uit.
+- Lukt de start niet, dan zie je "Opnemen mislukt" met de reden; foutuitvoer staat in `~/.cache/kingstra/wf-recorder.log`.
+
 ### Launcher zoekt alles door elkaar, met kopjes
 - Gewoon typen in de launcher (Super+Ctrl+Enter) toont apps, acties, open vensters, instellingen en een som nu in groepen met een klein kopje (Rekenen, Apps, Acties, Open vensters, Instellingen, Meer apps). Bij een leeg veld: Recent en Apps; bij F1: Voorvoegsels en Snelle acties. Een kopje verschijnt alleen als er meer dan één groep is.
 - De letters die je typte lichten op in de namen, in de accentkleur (ook bij `@` vensters en `/` instellingen).
