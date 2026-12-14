@@ -1,24 +1,15 @@
 diff --git a/crates/paper-still/src/fill_mode.rs b/crates/paper-still/src/fill_mode.rs
-index 5924927..7f96e34 100644
+index 5924927..11ed271 100644
 --- a/crates/paper-still/src/fill_mode.rs
 +++ b/crates/paper-still/src/fill_mode.rs
-@@ -1,6 +1,6 @@
- use clap::ValueEnum;
- use image::imageops::{self, FilterType};
--use image::RgbaImage;
-+use image::{ImageBuffer, Rgba, RgbaImage};
+@@ -107,6 +107,50 @@ pub fn apply_fill_mode(
+     (out.width(), out.height(), out.into_raw())
+ }
  
- #[derive(Debug, Clone, Copy, ValueEnum, Default, PartialEq, Eq)]
- #[value(rename_all = "lowercase")]
-@@ -24,11 +24,27 @@ pub fn apply_fill_mode(
-     if surf_w == 0 || surf_h == 0 {
-         return (img_w, img_h, pixels);
-     }
-+    apply_fill_mode_ref(img_w, img_h, &pixels, surf_w, surf_h, mode)
-+}
-+
-+/// Kingstra: zelfde als `apply_fill_mode`, maar leent de bronpixels zodat
-+/// meerdere schermen (ook parallel) zonder kopie van de bron gevuld worden.
++/// Kingstra: als `apply_fill_mode`, maar leent de bronpixels zodat meerdere
++/// schermen (ook parallel) gevuld worden zonder de hele bron te kopiëren. Voor
++/// `Fill` wordt alleen het bij te snijden deel rij voor rij gekopieerd; andere
++/// modi vallen terug op `apply_fill_mode`.
 +pub fn apply_fill_mode_ref(
 +    img_w: u32,
 +    img_h: u32,
@@ -27,18 +18,59 @@ index 5924927..7f96e34 100644
 +    surf_h: u32,
 +    mode: FillMode,
 +) -> (u32, u32, Vec<u8>) {
-+    if surf_w == 0 || surf_h == 0 {
-+        return (img_w, img_h, pixels.to_vec());
++    let expected = (img_w as usize) * (img_h as usize) * 4;
++    if mode != FillMode::Fill || surf_w == 0 || surf_h == 0 || img_w == 0 || img_h == 0 || pixels.len() < expected {
++        return apply_fill_mode(img_w, img_h, pixels.to_vec(), surf_w, surf_h, mode);
 +    }
-     if img_w == 0 || img_h == 0 {
-         return (surf_w, surf_h, opaque_black(surf_w, surf_h));
++    let img_aspect = img_w as f32 / img_h as f32;
++    let surf_aspect = surf_w as f32 / surf_h as f32;
++    let (cx, cy, cw, ch) = if img_aspect > surf_aspect {
++        let cw = ((img_h as f32) * surf_aspect).round().max(1.0) as u32;
++        let cw = cw.min(img_w);
++        ((img_w - cw) / 2, 0, cw, img_h)
++    } else {
++        let ch = ((img_w as f32) / surf_aspect).round().max(1.0) as u32;
++        let ch = ch.min(img_h);
++        (0, (img_h - ch) / 2, img_w, ch)
++    };
++    let row = (img_w as usize) * 4;
++    let mut crop = Vec::with_capacity((cw as usize) * (ch as usize) * 4);
++    for y in cy..cy + ch {
++        let start = (y as usize) * row + (cx as usize) * 4;
++        crop.extend_from_slice(&pixels[start..start + (cw as usize) * 4]);
++    }
++    let Some(cropped) = RgbaImage::from_raw(cw, ch, crop) else {
++        return (surf_w, surf_h, opaque_black(surf_w, surf_h));
++    };
++    let out = if (cw, ch) == (surf_w, surf_h) {
++        cropped
++    } else {
++        imageops::resize(&cropped, surf_w, surf_h, FilterType::Triangle)
++    };
++    (out.width(), out.height(), out.into_raw())
++}
++
+ fn opaque_black(w: u32, h: u32) -> Vec<u8> {
+     let mut v = vec![0u8; (w as usize) * (h as usize) * 4];
+     for px in v.chunks_exact_mut(4) {
+@@ -213,6 +257,17 @@ mod tests {
+         }
      }
  
--    let src = match RgbaImage::from_raw(img_w, img_h, pixels) {
-+    let src = match ImageBuffer::<Rgba<u8>, &[u8]>::from_raw(img_w, img_h, pixels) {
-         Some(img) => img,
-         None => return (surf_w, surf_h, opaque_black(surf_w, surf_h)),
-     };
++    #[test]
++    fn fill_ref_matches_owned_fill() {
++        let mut src = Vec::new();
++        for i in 0..(8 * 4) {
++            src.extend_from_slice(&[(i * 7) as u8, (i * 3) as u8, i as u8, 255]);
++        }
++        let owned = apply_fill_mode(8, 4, src.clone(), 3, 4, FillMode::Fill);
++        let borrowed = apply_fill_mode_ref(8, 4, &src, 3, 4, FillMode::Fill);
++        assert_eq!(owned, borrowed);
++    }
++
+     #[test]
+     fn opaque_black_is_fully_opaque() {
+         let v = opaque_black(2, 3);
 diff --git a/crates/paper-still/src/image_paper.rs b/crates/paper-still/src/image_paper.rs
 index 6a32f93..268d209 100644
 --- a/crates/paper-still/src/image_paper.rs
