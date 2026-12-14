@@ -134,15 +134,16 @@ Item {
     ShaderEffect {
         id: liveEffect
         anchors.fill: parent
-        opacity: card.liveActive && clipLoader.status === Loader.Ready && clipLoader.item.ready && !clipLoader.item.failed ? 1 : 0
-        visible: opacity > 0.001 && clipLoader.status === Loader.Ready
+        opacity: card.liveActive && !!clipLoader.item && clipLoader.item.ready && !clipLoader.item.failed ? 1 : 0
+        visible: opacity > 0.001 && !!clipLoader.item
         Behavior on opacity {
             NumberAnimation {
                 duration: 320
                 easing.type: Easing.InOutQuad
             }
         }
-        property var source: clipLoader.status === Loader.Ready ? clipLoader.item.texture : placeholder
+        // Loader kan al Ready melden terwijl item nog null is (live gezien).
+        property var source: clipLoader.item ? clipLoader.item.texture : placeholder
         property vector2d cardSize: Qt.vector2d(width, height)
         // Loopjes zijn altijd 480×270 (16:9), zie backend.py make_clip.
         readonly property real targetAspect: Math.max(1, width) / Math.max(1, height)
