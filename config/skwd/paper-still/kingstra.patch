@@ -1,8 +1,55 @@
+diff --git a/crates/paper-still/src/fill_mode.rs b/crates/paper-still/src/fill_mode.rs
+index 5924927..7f96e34 100644
+--- a/crates/paper-still/src/fill_mode.rs
++++ b/crates/paper-still/src/fill_mode.rs
+@@ -1,6 +1,6 @@
+ use clap::ValueEnum;
+ use image::imageops::{self, FilterType};
+-use image::RgbaImage;
++use image::{ImageBuffer, Rgba, RgbaImage};
+ 
+ #[derive(Debug, Clone, Copy, ValueEnum, Default, PartialEq, Eq)]
+ #[value(rename_all = "lowercase")]
+@@ -24,11 +24,27 @@ pub fn apply_fill_mode(
+     if surf_w == 0 || surf_h == 0 {
+         return (img_w, img_h, pixels);
+     }
++    apply_fill_mode_ref(img_w, img_h, &pixels, surf_w, surf_h, mode)
++}
++
++/// Kingstra: zelfde als `apply_fill_mode`, maar leent de bronpixels zodat
++/// meerdere schermen (ook parallel) zonder kopie van de bron gevuld worden.
++pub fn apply_fill_mode_ref(
++    img_w: u32,
++    img_h: u32,
++    pixels: &[u8],
++    surf_w: u32,
++    surf_h: u32,
++    mode: FillMode,
++) -> (u32, u32, Vec<u8>) {
++    if surf_w == 0 || surf_h == 0 {
++        return (img_w, img_h, pixels.to_vec());
++    }
+     if img_w == 0 || img_h == 0 {
+         return (surf_w, surf_h, opaque_black(surf_w, surf_h));
+     }
+ 
+-    let src = match RgbaImage::from_raw(img_w, img_h, pixels) {
++    let src = match ImageBuffer::<Rgba<u8>, &[u8]>::from_raw(img_w, img_h, pixels) {
+         Some(img) => img,
+         None => return (surf_w, surf_h, opaque_black(surf_w, surf_h)),
+     };
 diff --git a/crates/paper-still/src/image_paper.rs b/crates/paper-still/src/image_paper.rs
-index 6a32f93..efa3828 100644
+index 6a32f93..268d209 100644
 --- a/crates/paper-still/src/image_paper.rs
 +++ b/crates/paper-still/src/image_paper.rs
-@@ -93,11 +93,6 @@ pub fn run(target: OutputTarget, file_path: &str, persist: bool, fill_mode: Fill
+@@ -1,4 +1,4 @@
+-use crate::fill_mode::{FillMode, apply_fill_mode};
++use crate::fill_mode::{FillMode, apply_fill_mode_ref};
+ use anyhow::{Context, Result, anyhow};
+ use serde::Deserialize;
+ use smithay_client_toolkit::{
+@@ -93,11 +93,7 @@ pub fn run(target: OutputTarget, file_path: &str, persist: bool, fill_mode: Fill
          raw_w: img_w,
          raw_h: img_h,
          fill_mode,
@@ -11,10 +58,11 @@ index 6a32f93..efa3828 100644
 -        buffer_h: 0,
 -        pool: None,
 -        _buffer_keepalive: None,
++        shared: Vec::new(),
          surfaces: Vec::new(),
          ready_signaled: false,
          persist,
-@@ -240,11 +235,6 @@ struct App {
+@@ -240,11 +236,7 @@ struct App {
      raw_w: u32,
      raw_h: u32,
      fill_mode: FillMode,
@@ -23,33 +71,37 @@ index 6a32f93..efa3828 100644
 -    buffer_h: u32,
 -    pool: Option<SlotPool>,
 -    _buffer_keepalive: Option<smithay_client_toolkit::shm::slot::Buffer>,
++    shared: Vec<SharedBuffer>,
      surfaces: Vec<SurfaceState>,
      ready_signaled: bool,
      persist: bool,
-@@ -261,6 +251,14 @@ struct SurfaceState {
+@@ -261,6 +253,21 @@ struct SurfaceState {
      width: u32,
      height: u32,
      attached: bool,
-+    // Kingstra: elke output krijgt een eigen buffer. Upstream deelde één
-+    // buffer (berekend voor de eerste output) over alle outputs, waardoor een
-+    // staand scherm het liggende beeld samengeperst via de viewport kreeg.
-+    pool: Option<SlotPool>,
-+    buffer: Option<wayland_client::protocol::wl_buffer::WlBuffer>,
-+    buffer_keepalive: Option<smithay_client_toolkit::shm::slot::Buffer>,
-+    buffer_w: u32,
-+    buffer_h: u32,
++    // Kingstra: welke gedeelde buffer (doelmaat) deze surface nu toont.
++    shown: Option<(u32, u32)>,
++}
++
++/// Kingstra: één buffer per doelmaat. Upstream deelde één buffer (berekend
++/// voor de eerste output) over alle outputs, waardoor een staand scherm het
++/// liggende beeld samengeperst via de viewport kreeg. Outputs met dezelfde
++/// fysieke maat delen hier één buffer.
++struct SharedBuffer {
++    target: (u32, u32),
++    _pool: SlotPool,
++    buffer: wayland_client::protocol::wl_buffer::WlBuffer,
++    _keepalive: smithay_client_toolkit::shm::slot::Buffer,
++    bw: u32,
++    bh: u32,
  }
  
  impl App {
-@@ -318,44 +316,95 @@ impl App {
+@@ -318,75 +325,157 @@ impl App {
              width: 0,
              height: 0,
              attached: false,
-+            pool: None,
-+            buffer: None,
-+            buffer_keepalive: None,
-+            buffer_w: 0,
-+            buffer_h: 0,
++            shown: None,
          });
      }
  
@@ -75,11 +127,20 @@ index 6a32f93..efa3828 100644
 +            Transform::_90 | Transform::_270 | Transform::Flipped90 | Transform::Flipped270
 +        ) {
 +            std::mem::swap(&mut pw, &mut ph);
-+        }
+         }
+-        if self.buffer.is_some() && self.buffer_w == surf_w && self.buffer_h == surf_h {
+-            return Ok(());
 +        if pw == 0 || ph == 0 {
 +            return (lw, lh);
          }
--        if self.buffer.is_some() && self.buffer_w == surf_w && self.buffer_h == surf_h {
+-        let (bw, bh, pixels) = apply_fill_mode(
+-            self.raw_w,
+-            self.raw_h,
+-            self.raw_pixels.clone(),
+-            surf_w,
+-            surf_h,
+-            self.fill_mode,
+-        );
 +        let logical_aspect = lw as f64 / lh as f64;
 +        let physical_aspect = pw as f64 / ph as f64;
 +        if (logical_aspect / physical_aspect - 1.0).abs() > 0.02 {
@@ -88,94 +149,163 @@ index 6a32f93..efa3828 100644
 +        (pw, ph)
 +    }
 +
-+    fn ensure_buffer_for(&mut self, idx: usize) -> Result<()> {
-+        if self.surfaces[idx].width == 0 || self.surfaces[idx].height == 0 {
-             return Ok(());
-         }
-+        let (target_w, target_h) = self.buffer_size_for(idx);
-+        {
-+            let s = &self.surfaces[idx];
-+            if s.buffer.is_some() && s.buffer_w == target_w && s.buffer_h == target_h {
-+                return Ok(());
-+            }
++    /// Pixels voor alle gevraagde doelmaten, parallel berekend zonder de
++    /// bron per scherm te kopiëren.
++    fn render_targets(&self, targets: &[(u32, u32)]) -> Vec<(u32, u32, Vec<u8>)> {
++        let (raw_w, raw_h, raw, mode) = (self.raw_w, self.raw_h, &self.raw_pixels[..], self.fill_mode);
++        if targets.len() == 1 {
++            let (tw, th) = targets[0];
++            return vec![apply_fill_mode_ref(raw_w, raw_h, raw, tw, th, mode)];
 +        }
-         let (bw, bh, pixels) = apply_fill_mode(
-             self.raw_w,
-             self.raw_h,
-             self.raw_pixels.clone(),
--            surf_w,
--            surf_h,
-+            target_w,
-+            target_h,
-             self.fill_mode,
-         );
++        std::thread::scope(|scope| {
++            let handles: Vec<_> = targets
++                .iter()
++                .map(|&(tw, th)| scope.spawn(move || apply_fill_mode_ref(raw_w, raw_h, raw, tw, th, mode)))
++                .collect();
++            handles.into_iter().map(|h| h.join().expect("fill thread panicked")).collect()
++        })
++    }
++
++    fn make_shared(&self, target: (u32, u32), bw: u32, bh: u32, pixels: &[u8]) -> Result<SharedBuffer> {
          let stride = (bw as i32) * 4;
          let pool_size = (stride as usize) * (bh as usize);
 -        let needs_new_pool = match &self.pool {
-+        let shm = &self.shm;
-+        let s = &mut self.surfaces[idx];
-+        // Oude buffer eerst loslaten zodat zijn slot hergebruikt kan worden.
-+        s.buffer = None;
-+        s.buffer_keepalive = None;
-+        let needs_new_pool = match &s.pool {
-             None => true,
-             Some(p) => p.len() < pool_size,
-         };
-         if needs_new_pool {
+-            None => true,
+-            Some(p) => p.len() < pool_size,
+-        };
+-        if needs_new_pool {
 -            self.pool = Some(
 -                SlotPool::new(pool_size, &self.shm).map_err(|e| anyhow!("SlotPool::new: {e}"))?,
 -            );
-+            s.pool = Some(SlotPool::new(pool_size, shm).map_err(|e| anyhow!("SlotPool::new: {e}"))?);
-         }
+-        }
 -        let pool = self.pool.as_mut().unwrap();
-+        let pool = s.pool.as_mut().unwrap();
++        let mut pool = SlotPool::new(pool_size, &self.shm).map_err(|e| anyhow!("SlotPool::new: {e}"))?;
          let (buffer, canvas) = pool
              .create_buffer(bw as i32, bh as i32, stride, wl_shm::Format::Abgr8888)
              .map_err(|e| anyhow!("create_buffer: {e}"))?;
-         copy_pixels_into_canvas(canvas, &pixels)?;
+-        copy_pixels_into_canvas(canvas, &pixels)?;
 -        self.buffer = Some(buffer.wl_buffer().clone());
 -        self._buffer_keepalive = Some(buffer);
 -        self.buffer_w = bw;
 -        self.buffer_h = bh;
-+        s.buffer = Some(buffer.wl_buffer().clone());
-+        s.buffer_keepalive = Some(buffer);
-+        s.buffer_w = bw;
-+        s.buffer_h = bh;
-+        tracing::info!(
-+            output = %s.output_name,
-+            logical_w = s.width,
-+            logical_h = s.height,
-+            buffer_w = bw,
-+            buffer_h = bh,
-+            "buffer built for output"
-+        );
-         Ok(())
+-        Ok(())
++        copy_pixels_into_canvas(canvas, pixels)?;
++        Ok(SharedBuffer {
++            target,
++            buffer: buffer.wl_buffer().clone(),
++            _keepalive: buffer,
++            _pool: pool,
++            bw,
++            bh,
++        })
      }
  
-@@ -363,18 +412,16 @@ impl App {
-         if self.surfaces[idx].width == 0 || self.surfaces[idx].height == 0 {
-             return;
+-    fn attach_to(&mut self, idx: usize) {
+-        if self.surfaces[idx].width == 0 || self.surfaces[idx].height == 0 {
+-            return;
++    /// Bouwt buffers voor alle zichtbare surfaces (alleen ontbrekende maten,
++    /// of alles bij `force`) en toont ze daarna in één keer, zodat schermen
++    /// niet om de beurt wisselen. Oude buffers blijven bestaan tot de nieuwe
++    /// gecommit zijn.
++    fn refresh_surfaces(&mut self, force: bool) {
++        let t0 = std::time::Instant::now();
++        let mut wanted: Vec<(u32, u32)> = Vec::new();
++        for idx in 0..self.surfaces.len() {
++            let s = &self.surfaces[idx];
++            if s.width == 0 || s.height == 0 {
++                continue;
++            }
++            let t = self.buffer_size_for(idx);
++            if !wanted.contains(&t) {
++                wanted.push(t);
++            }
          }
 -        let (sw, sh) = (self.surfaces[idx].width, self.surfaces[idx].height);
 -        if let Err(e) = self.ensure_buffer_for(sw, sh) {
-+        if let Err(e) = self.ensure_buffer_for(idx) {
-             tracing::error!(error = %e, "ensure_buffer_for failed");
-             return;
+-            tracing::error!(error = %e, "ensure_buffer_for failed");
+-            return;
++        let missing: Vec<(u32, u32)> = wanted
++            .iter()
++            .copied()
++            .filter(|t| force || !self.shared.iter().any(|b| b.target == *t))
++            .collect();
++        let mut fresh: Vec<SharedBuffer> = Vec::new();
++        for (target, (bw, bh, pixels)) in missing.iter().copied().zip(self.render_targets(&missing)) {
++            match self.make_shared(target, bw, bh, &pixels) {
++                Ok(b) => fresh.push(b),
++                Err(e) => tracing::error!(error = %e, "buffer build failed"),
++            }
          }
 -        let buffer = match self.buffer.as_ref() {
-+        let s = &mut self.surfaces[idx];
-+        let buffer = match s.buffer.as_ref() {
-             Some(b) => b.clone(),
-             None => return,
-         };
+-            Some(b) => b.clone(),
+-            None => return,
+-        };
 -        let bw = self.buffer_w;
 -        let bh = self.buffer_h;
 -        let s = &mut self.surfaces[idx];
-+        let (bw, bh) = (s.buffer_w, s.buffer_h);
-         s.viewport.set_source(0.0, 0.0, bw as f64, bh as f64);
-         s.viewport.set_destination(s.width as i32, s.height as i32);
-         s.surface.attach(Some(&buffer), 0, 0);
-@@ -405,31 +452,14 @@ impl App {
+-        s.viewport.set_source(0.0, 0.0, bw as f64, bh as f64);
+-        s.viewport.set_destination(s.width as i32, s.height as i32);
+-        s.surface.attach(Some(&buffer), 0, 0);
+-        s.surface.damage_buffer(0, 0, bw as i32, bh as i32);
+-        s.attached = true;
+-        s.surface.commit();
+-        if !self.ready_signaled {
++        let build_ms = t0.elapsed().as_millis() as u64;
++        for idx in 0..self.surfaces.len() {
++            if self.surfaces[idx].width == 0 || self.surfaces[idx].height == 0 {
++                continue;
++            }
++            let target = self.buffer_size_for(idx);
++            let already = self.surfaces[idx].shown == Some(target)
++                && !fresh.iter().any(|b| b.target == target);
++            if already && self.surfaces[idx].attached {
++                continue;
++            }
++            let Some(b) = fresh
++                .iter()
++                .chain(self.shared.iter())
++                .find(|b| b.target == target)
++            else {
++                continue;
++            };
++            let (buffer, bw, bh) = (b.buffer.clone(), b.bw, b.bh);
++            let s = &mut self.surfaces[idx];
++            s.viewport.set_source(0.0, 0.0, bw as f64, bh as f64);
++            s.viewport.set_destination(s.width as i32, s.height as i32);
++            s.surface.attach(Some(&buffer), 0, 0);
++            s.surface.damage_buffer(0, 0, bw as i32, bh as i32);
++            s.attached = true;
++            s.shown = Some(target);
++            s.surface.commit();
++        }
++        let fresh_targets: Vec<(u32, u32)> = fresh.iter().map(|b| b.target).collect();
++        self.shared.retain(|b| !fresh_targets.contains(&b.target) && wanted.contains(&b.target));
++        self.shared.extend(fresh);
++        if !missing.is_empty() {
++            tracing::info!(
++                targets = ?missing,
++                outputs = self.surfaces.iter().filter(|s| s.width > 0).count(),
++                build_ms,
++                "buffers built and committed together"
++            );
++        }
++        if !self.ready_signaled && self.surfaces.iter().any(|s| s.attached) {
+             crate::ipc::signal_ready();
+             self.ready_signaled = true;
+         }
+     }
+ 
++    fn attach_to(&mut self, idx: usize) {
++        if self.surfaces[idx].width == 0 || self.surfaces[idx].height == 0 {
++            return;
++        }
++        self.refresh_surfaces(false);
++    }
++
+     fn try_consume_pending_cmd(&mut self) {
+         if !self.persist {
+             return;
+@@ -405,32 +494,7 @@ impl App {
          self.raw_w = new_w;
          self.raw_h = new_h;
          self.raw_pixels = new_bytes;
@@ -194,23 +324,22 @@ index 6a32f93..efa3828 100644
 -        };
 -        let bw = self.buffer_w;
 -        let bh = self.buffer_h;
-         for idx in 0..self.surfaces.len() {
-             let s = &mut self.surfaces[idx];
-+            s.buffer = None;
-+            s.buffer_keepalive = None;
-             if s.width == 0 || s.height == 0 {
-                 continue;
-             }
+-        for idx in 0..self.surfaces.len() {
+-            let s = &mut self.surfaces[idx];
+-            if s.width == 0 || s.height == 0 {
+-                continue;
+-            }
 -            s.viewport.set_source(0.0, 0.0, bw as f64, bh as f64);
 -            s.viewport.set_destination(s.width as i32, s.height as i32);
 -            s.surface.attach(Some(&buffer), 0, 0);
 -            s.surface.damage_buffer(0, 0, bw as i32, bh as i32);
 -            s.surface.commit();
-+            self.attach_to(idx);
-         }
+-        }
++        self.refresh_surfaces(true);
          unsafe { libc::malloc_trim(0) };
          tracing::info!(path = %cmd.path, w = new_w, h = new_h, "image persist: swapped");
-@@ -503,7 +533,12 @@ impl OutputHandler for App {
+     }
+@@ -503,7 +567,12 @@ impl OutputHandler for App {
      fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, output: WlOutput) {
          self.maybe_create_surface(output);
      }
@@ -224,3 +353,277 @@ index 6a32f93..efa3828 100644
      fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, output: WlOutput) {
          self.surfaces.retain(|s| s.output != output);
      }
+diff --git a/crates/paper/src/transition_paper.rs b/crates/paper/src/transition_paper.rs
+index ef0d863..9c45db0 100644
+--- a/crates/paper/src/transition_paper.rs
++++ b/crates/paper/src/transition_paper.rs
+@@ -1,4 +1,4 @@
+-use crate::fill_mode::{FillMode, apply_fill_mode};
++use crate::fill_mode::FillMode;
+ use crate::video_source::VideoSource;
+ use anyhow::{Context, Result, anyhow};
+ use serde::Deserialize;
+@@ -245,6 +245,15 @@ struct GlState {
+     video_new: Option<VideoSource>,
+     tex_old_fbo: Option<u32>,
+     tex_new_fbo: Option<u32>,
++    // Kingstra: bronbeelden op volle resolutie (met mipmaps), zodat elke
++    // surface een eigen fill op zijn eigen maat kan krijgen. Upstream vulde
++    // alleen voor de eerste surface, waardoor een staand scherm de overgang
++    // samengeperst toonde. `fit_w/fit_h` is de maat van tex_old/tex_new.
++    src_old: Option<(u32, u32, u32)>,
++    src_new: Option<(u32, u32, u32)>,
++    fit_w: u32,
++    fit_h: u32,
++    fit_gen: u64,
+     tex_thumbs: Vec<u32>,
+     program: u32,
+     quad_vbo: u32,
+@@ -278,6 +287,12 @@ struct SurfaceBlitter {
+     tex_a: Option<u32>,
+     fbo_b: Option<u32>,
+     tex_b: Option<u32>,
++    // Kingstra: eigen fill van oud/nieuw voor deze surface als zijn
++    // beeldverhouding afwijkt van tex_old/tex_new: (fbo, tex) in de
++    // primaire context.
++    fit_gen: u64,
++    fit_old: Option<(u32, u32)>,
++    fit_new: Option<(u32, u32)>,
+ }
+ 
+ struct App {
+@@ -474,11 +489,12 @@ impl App {
+             vs.prime_first_frame(2000);
+             (vs.fbo_texture, Some(vs))
+         } else {
+-            let (old_w_f, old_h_f, old_px_f) = apply_fill_mode(
+-                self.old_w, self.old_h, self.old_pixels.clone(),
+-                target_w, target_h, self.fill_mode,
+-            );
+-            (upload_texture(old_w_f, old_h_f, &old_px_f), None)
++            (upload_source_texture(self.old_w, self.old_h, &self.old_pixels), None)
++        };
++        let src_old = if self.from_video_path.is_none() {
++            Some((tex_old, self.old_w, self.old_h))
++        } else {
++            None
+         };
+ 
+         let (tex_new, video_new) = if let Some(ref path) = self.to_video_path {
+@@ -490,11 +506,12 @@ impl App {
+             vs.prime_first_frame(2000);
+             (vs.fbo_texture, Some(vs))
+         } else {
+-            let (new_w_f, new_h_f, new_px_f) = apply_fill_mode(
+-                self.new_w, self.new_h, self.new_pixels.clone(),
+-                target_w, target_h, self.fill_mode,
+-            );
+-            (upload_texture(new_w_f, new_h_f, &new_px_f), None)
++            (upload_source_texture(self.new_w, self.new_h, &self.new_pixels), None)
++        };
++        let src_new = if self.to_video_path.is_none() {
++            Some((tex_new, self.new_w, self.new_h))
++        } else {
++            None
+         };
+         let tex_thumbs: Vec<u32> = self
+             .thumbs
+@@ -590,6 +607,11 @@ impl App {
+             video_new,
+             tex_old_fbo: None,
+             tex_new_fbo: None,
++            src_old,
++            src_new,
++            fit_w: target_w,
++            fit_h: target_h,
++            fit_gen: 1,
+             tex_thumbs,
+             program,
+             quad_vbo,
+@@ -609,6 +631,19 @@ impl App {
+             loc_fit_offset,
+             fit_vao,
+         });
++        if let Some(gs) = self.gl_state.as_mut() {
++            if let Some((t, w, h)) = gs.src_old {
++                let (fbo, tex) = fit_texture_to_fbo(gs, t, w, h, target_w, target_h, self.fill_mode);
++                gs.tex_old = tex;
++                gs.tex_old_fbo = Some(fbo);
++            }
++            if let Some((t, w, h)) = gs.src_new {
++                let (fbo, tex) = fit_texture_to_fbo(gs, t, w, h, target_w, target_h, self.fill_mode);
++                gs.tex_new = tex;
++                gs.tex_new_fbo = Some(fbo);
++            }
++            unsafe { gl::Finish() };
++        }
+         self.old_pixels = Vec::new();
+         self.new_pixels = Vec::new();
+         self.thumbs = Vec::new();
+@@ -701,6 +736,9 @@ impl App {
+             tex_a: None,
+             fbo_b: None,
+             tex_b: None,
++            fit_gen: 0,
++            fit_old: None,
++            fit_new: None,
+         });
+     }
+ 
+@@ -797,7 +835,11 @@ impl App {
+             for t in &gl_state.tex_thumbs {
+                 gl::DeleteTextures(1, t);
+             }
++            if let Some((t, _, _)) = gl_state.src_old.take() {
++                gl::DeleteTextures(1, &t);
++            }
+         }
++        gl_state.src_old = gl_state.src_new.take();
+         let _ = gl_state.video_old.take();
+ 
+         let (target_w, target_h) = self
+@@ -806,6 +848,9 @@ impl App {
+             .find(|s| s.width > 0 && s.height > 0)
+             .map(|s| (s.width, s.height))
+             .unwrap_or((1u32, 1u32));
++        gl_state.fit_w = target_w;
++        gl_state.fit_h = target_h;
++        gl_state.fit_gen += 1;
+ 
+         gl_state.tex_old = gl_state.tex_new;
+         gl_state.tex_old_fbo = gl_state
+@@ -835,12 +880,12 @@ impl App {
+             let prime_t = Instant::now();
+             let (img_w, img_h, img_px) = decode_rgba(&cmd.to)
+                 .with_context(|| format!("image decode: {}", cmd.to))?;
+-            let native_tex = upload_texture(img_w, img_h, &img_px);
++            let native_tex = upload_source_texture(img_w, img_h, &img_px);
+             let (fbo, tex) = fit_texture_to_fbo(
+                 gl_state, native_tex, img_w, img_h,
+                 target_w, target_h, self.fill_mode,
+             );
+-            unsafe { gl::DeleteTextures(1, &native_tex) };
++            gl_state.src_new = Some((native_tex, img_w, img_h));
+             let prime_ms = prime_t.elapsed().as_millis() as u64;
+             gl_state.tex_new = tex;
+             gl_state.tex_new_fbo = Some(fbo);
+@@ -915,6 +960,59 @@ impl App {
+         Ok(())
+     }
+ 
++    /// Kingstra: geef deze surface een eigen fill van oud en nieuw als zijn
++    /// beeldverhouding afwijkt van de gedeelde textures (staand scherm).
++    /// Gebeurt in de primaire context, één keer per overgang.
++    fn ensure_surface_fits(&mut self, idx: usize) {
++        let fill_mode = self.fill_mode;
++        let Some(gl_state) = self.gl_state.as_ref() else {
++            return;
++        };
++        let Some(blitter) = self.surfaces[idx].blitter.as_mut() else {
++            return;
++        };
++        if blitter.fit_gen == gl_state.fit_gen {
++            return;
++        }
++        if EGL
++            .make_current(
++                gl_state.egl_display,
++                Some(gl_state.primary_pbuffer),
++                Some(gl_state.primary_pbuffer),
++                Some(gl_state.primary_ctx),
++            )
++            .is_err()
++        {
++            return;
++        }
++        unsafe {
++            for (fbo, tex) in [blitter.fit_old.take(), blitter.fit_new.take()].into_iter().flatten() {
++                gl::DeleteFramebuffers(1, &fbo);
++                gl::DeleteTextures(1, &tex);
++            }
++        }
++        blitter.fit_gen = gl_state.fit_gen;
++        let (bw, bh) = (blitter.width.max(1), blitter.height.max(1));
++        let (fw, fh) = (gl_state.fit_w.max(1), gl_state.fit_h.max(1));
++        let same_aspect = ((bw as f64 / bh as f64) / (fw as f64 / fh as f64) - 1.0).abs() <= 0.02;
++        if same_aspect {
++            return;
++        }
++        if let Some((t, w, h)) = gl_state.src_old {
++            blitter.fit_old = Some(fit_texture_to_fbo(gl_state, t, w, h, bw, bh, fill_mode));
++        }
++        if let Some((t, w, h)) = gl_state.src_new {
++            blitter.fit_new = Some(fit_texture_to_fbo(gl_state, t, w, h, bw, bh, fill_mode));
++        }
++        unsafe { gl::Finish() };
++        tracing::info!(
++            output = %self.surfaces[idx].output_name,
++            w = bw,
++            h = bh,
++            "transition: own fill for this output"
++        );
++    }
++
+     fn render_frame(&mut self, idx: usize) {
+         let progress_now = self
+             .start_time
+@@ -976,6 +1074,7 @@ impl App {
+             }
+         }
+ 
++        self.ensure_surface_fits(idx);
+         let Some(gl_state) = self.gl_state.as_ref() else {
+             return;
+         };
+@@ -986,6 +1085,8 @@ impl App {
+         let Some(blitter) = s.blitter.as_ref() else {
+             return;
+         };
++        let tex_old = blitter.fit_old.map(|(_, t)| t).unwrap_or(gl_state.tex_old);
++        let tex_new = blitter.fit_new.map(|(_, t)| t).unwrap_or(gl_state.tex_new);
+         if EGL
+             .make_current(
+                 gl_state.egl_display,
+@@ -1007,9 +1108,9 @@ impl App {
+                     gl::UseProgram(gl_state.program);
+                     gl::Uniform1f(gl_state.loc_progress, progress);
+                     gl::ActiveTexture(gl::TEXTURE0);
+-                    gl::BindTexture(gl::TEXTURE_2D, gl_state.tex_old);
++                    gl::BindTexture(gl::TEXTURE_2D, tex_old);
+                     gl::ActiveTexture(gl::TEXTURE1);
+-                    gl::BindTexture(gl::TEXTURE_2D, gl_state.tex_new);
++                    gl::BindTexture(gl::TEXTURE_2D, tex_new);
+                     for (i, t) in gl_state.tex_thumbs.iter().enumerate() {
+                         gl::ActiveTexture(gl::TEXTURE2 + i as u32);
+                         gl::BindTexture(gl::TEXTURE_2D, *t);
+@@ -1034,9 +1135,9 @@ impl App {
+                     gl::UseProgram(gl_state.program);
+                     gl::Uniform1f(gl_state.loc_progress, progress);
+                     gl::ActiveTexture(gl::TEXTURE0);
+-                    gl::BindTexture(gl::TEXTURE_2D, gl_state.tex_old);
++                    gl::BindTexture(gl::TEXTURE_2D, tex_old);
+                     gl::ActiveTexture(gl::TEXTURE1);
+-                    gl::BindTexture(gl::TEXTURE_2D, gl_state.tex_new);
++                    gl::BindTexture(gl::TEXTURE_2D, tex_new);
+                     for (i, t) in gl_state.tex_thumbs.iter().enumerate() {
+                         gl::ActiveTexture(gl::TEXTURE2 + i as u32);
+                         gl::BindTexture(gl::TEXTURE_2D, *t);
+@@ -1486,6 +1587,18 @@ fn fit_texture_to_fbo(
+     (fbo, tex)
+ }
+ 
++/// Kingstra: bronbeeld op volle resolutie met mipmaps, zodat verkleinen naar
++/// een surface (ook staand) niet kartelt.
++fn upload_source_texture(w: u32, h: u32, pixels: &[u8]) -> u32 {
++    let tex = upload_texture(w, h, pixels);
++    unsafe {
++        gl::BindTexture(gl::TEXTURE_2D, tex);
++        gl::GenerateMipmap(gl::TEXTURE_2D);
++        gl::TexParameteri(gl::TEXTURE_2D, gl::TEXTURE_MIN_FILTER, gl::LINEAR_MIPMAP_LINEAR as i32);
++    }
++    tex
++}
++
+ fn upload_texture(w: u32, h: u32, pixels: &[u8]) -> u32 {
+     unsafe {
+         let mut tex: u32 = 0;

@@ -23,6 +23,10 @@ Versions follow `YYYY.MM.N` (year, month, release within that month). The curren
 ### Klok in de kalender: seconden knipperen niet meer
 - De seconden naast de grote klok in de kalender sprongen elke tik even fel en daarna gedimd. Ze staan nu rustig op vaste helderheid; de rest van de kalender en zijn animaties blijven gelijk.
 
+### Wallpaperwissel zonder heen-en-weer flikkeren
+- De patch maakte de wissel trager (~1 s, scherm voor scherm) dan de overgangsanimatie duurt (~750 ms), waardoor na de animatie kort het oude beeld terugkwam. skwd-paper-still vult nu één buffer per schermmaat (DP-1 en DP-3 delen er één), parallel en zonder de bron per scherm te kopiëren, en wisselt alle schermen in één keer.
+- De overgangsanimatie (skwd-paper) had upstream dezelfde fout en liep op een staand scherm samengeperst. De patch snijdt de overgang nu per scherm op de GPU bij vanuit het bronbeeld op volle resolutie. `kingstra-build-paper-still` bouwt skwd-paper mee als `clang` (libclang voor de ffmpeg-bindings) aanwezig is en koppelt hem via `SKWD_PAPER_BIN`.
+
 ### Wallpaper niet meer samengeperst op een staand scherm
 - skwd-paper-still (skwd-daemon r93) maakte één beeldbuffer voor het eerste scherm en rekte die op elk ander scherm op. Een staand scherm kreeg zo het hele liggende beeld horizontaal samengeperst. `config/skwd/paper-still/kingstra.patch` geeft elk scherm een eigen buffer op zijn echte pixelmaat (bij 90/270 graden gedraaid), zodat `fill` per scherm bijsnijdt.
 - `kingstra-build-paper-still` bouwt de gepatchte binary (alleen voor de gepinde skwd-daemon-versie), zet hem in `~/.local/share/kingstra/` en wijst skwd-daemon erheen met `SKWD_PAPER_STILL_BIN` in een systemd-drop-in. Met `--apply` herstart het skwd-daemon en zet de huidige wallpaper opnieuw. Fase 09 van de installer draait het. Bij een nieuwere skwd-daemon verdwijnt de drop-in en geldt weer upstream.

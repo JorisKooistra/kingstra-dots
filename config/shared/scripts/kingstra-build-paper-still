@@ -1,14 +1,22 @@
 #!/usr/bin/env bash
-# Bouw skwd-paper-still met de Kingstra-patch voor staande schermen.
+# Bouw skwd-paper-still en skwd-paper met de Kingstra-patch voor staande
+# schermen en een soepele wallpaperwissel.
 #
-# Upstream (skwd-daemon r93.d5f46c4) maakt één buffer voor de eerste output en
-# toont die via wp_viewporter op elke output. Een staand scherm krijgt dan het
-# liggende 16:9-beeld horizontaal samengeperst. De patch geeft elke output een
-# eigen buffer op zijn eigen (fysieke) maat.
+# Upstream (skwd-daemon r93.d5f46c4) vult het beeld alleen voor de eerste
+# output en toont dat op elke output. Een staand scherm krijgt dan het liggende
+# 16:9-beeld horizontaal samengeperst, zowel het stilstaande beeld
+# (skwd-paper-still) als de overgangsanimatie (skwd-paper). De patch:
+#   - skwd-paper-still: één buffer per fysieke schermmaat (gedeeld door gelijke
+#     schermen), parallel gevuld zonder kopie van de bron, en alle schermen in
+#     één keer gewisseld, zodat de wissel klaar is voordat de overgang stopt;
+#   - skwd-paper: overgang op de GPU per scherm bijgesneden vanuit het
+#     bronbeeld op volle resolutie.
 #
-# skwd-daemon kiest de binary via SKWD_PAPER_STILL_BIN; dat zetten we in een
-# systemd-drop-in. Past de geïnstalleerde skwd-daemon niet meer bij de pin, dan
-# halen we de drop-in weg en valt alles terug op de upstream-binary.
+# skwd-daemon kiest de binaries via SKWD_PAPER_STILL_BIN en SKWD_PAPER_BIN; dat
+# zetten we in een systemd-drop-in. skwd-paper heeft libclang nodig (pakket
+# clang) voor de ffmpeg-bindings; zonder clang wordt alleen skwd-paper-still
+# gebouwd. Past de geïnstalleerde skwd-daemon niet meer bij de pin, dan halen
+# we de drop-in weg en valt alles terug op de upstream-binaries.
 #
 #   kingstra-build-paper-still            bouwen + drop-in zetten
 #   kingstra-build-paper-still --apply    daarna skwd-daemon herstarten en de
@@ -19,6 +27,7 @@ pin=d5f46c462c2a5270a915a85cd68fc00e34c05c8e
 patch_file="$repo/config/skwd/paper-still/kingstra.patch"
 data="${XDG_DATA_HOME:-$HOME/.local/share}/kingstra"
 destination="$data/skwd-paper-still"
+paper_destination="$data/skwd-paper"
 dropin_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/skwd-daemon.service.d"
 dropin="$dropin_dir/20-kingstra-paper-still.conf"
 apply=false
@@ -41,11 +50,18 @@ done
 digest="$(sha256sum "$patch_file" | cut -d ' ' -f1)"
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/kingstra/paper-still/${pin:0:12}-${digest:0:16}"
 binary="$cache/target/release/skwd-paper-still"
+paper_binary="$cache/target/release/skwd-paper"
+with_paper=false
+if [[ -e /usr/lib/libclang.so ]] || compgen -G '/usr/lib/libclang.so.*' >/dev/null; then
+    with_paper=true
+else
+    echo "paper-still: libclang ontbreekt (pakket clang); overgangsanimatie blijft upstream" >&2
+fi
 mkdir -p "$cache"
 exec 9>"$cache/build.lock"
 flock 9
 
-if [[ ! -x "$binary" ]]; then
+if [[ ! -x "$binary" ]] || { "$with_paper" && [[ ! -x "$paper_binary" ]]; }; then
     if [[ ! -d "$cache/source/.git" ]]; then
         git init -q "$cache/source"
         git -C "$cache/source" remote add origin https://github.com/liixini/skwd-daemon.git
@@ -54,24 +70,34 @@ if [[ ! -x "$binary" ]]; then
     git -C "$cache/source" checkout --detach --force FETCH_HEAD
     [[ "$(git -C "$cache/source" rev-parse HEAD)" == "$pin" ]]
     git -C "$cache/source" apply "$patch_file"
+    packages=(-p skwd-paper-still)
+    "$with_paper" && packages+=(-p skwd-paper)
+    # Zelfde als de AUR-PKGBUILD: bindgen voor ffmpeg zoekt libclang hier.
+    LIBCLANG_PATH=/usr/lib \
     CARGO_TARGET_DIR="$cache/target" nice -n 10 \
         cargo build --release --locked -j "${KINGSTRA_BUILD_JOBS:-2}" \
-        --manifest-path "$cache/source/Cargo.toml" -p skwd-paper-still
+        --manifest-path "$cache/source/Cargo.toml" "${packages[@]}"
 fi
 
 # Atomisch vervangen: een draaiende skwd-paper-still houdt de oude inode vast.
 mkdir -p "$data"
 install -m 755 "$binary" "$destination.new"
 mv -f -- "$destination.new" "$destination"
-
-mkdir -p "$dropin_dir"
 want="[Service]
 Environment=SKWD_PAPER_STILL_BIN=$destination"
+if "$with_paper" && [[ -x "$paper_binary" ]]; then
+    install -m 755 "$paper_binary" "$paper_destination.new"
+    mv -f -- "$paper_destination.new" "$paper_destination"
+    want+="
+Environment=SKWD_PAPER_BIN=$paper_destination"
+fi
+
+mkdir -p "$dropin_dir"
 if [[ "$(cat "$dropin" 2>/dev/null)" != "$want" ]]; then
     printf '%s\n' "$want" > "$dropin"
     systemctl --user daemon-reload >/dev/null 2>&1 || true
 fi
-echo "paper-still: gepatchte binary in $destination"
+echo "paper-still: gepatchte binaries in $data (drop-in: $dropin)"
 
 if "$apply"; then
     systemctl --user restart skwd-daemon.service
