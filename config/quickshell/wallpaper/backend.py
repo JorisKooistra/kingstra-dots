@@ -1143,7 +1143,7 @@ def trash(path):
 
 
 def make_clip(path):
-    """Klein loopje (480 px, geen geluid) voor een bewegende videokaart.
+    """Loopje (960x540, geen geluid) voor een bewegende videokaart.
 
     Eén keer per video in ~/.cache/kingstra/wallpaper-picker/clips; de naam
     volgt de thumbnailsleutel, dus een gewijzigde of verwijderde video ruimt
@@ -1156,7 +1156,12 @@ def make_clip(path):
     if folder not in path.parents or not path.is_file() or path.suffix.lower() not in VIDEOS:
         raise ValueError("Alleen video's uit je wallpapermap krijgen een bewegend voorbeeld")
     # Zelfde sleutel als de thumbnail in catalog(), zodat het opruimen klopt.
-    target = CACHE / "clips" / (thumbnail_key(original) + ".mp4")
+    # ".540" in de naam: oude 480x270-loopjes worden zo vanzelf vervangen
+    # (trim_cache() leest de sleutel tot de eerste punt).
+    key = thumbnail_key(original)
+    target = CACHE / "clips" / (key + ".540.mp4")
+    with contextlib.suppress(FileNotFoundError):
+        (CACHE / "clips" / (key + ".mp4")).unlink()
     if not target.is_file() or target.stat().st_size < 1024:
         target.parent.mkdir(parents=True, exist_ok=True)
         fd, temp = tempfile.mkstemp(dir=target.parent, prefix="tmp", suffix=".mp4")
@@ -1166,8 +1171,8 @@ def make_clip(path):
             # rest van de pc soepel blijven terwijl het loopje wordt gemaakt.
             subprocess.run(["nice", "-n", "15", "ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(path),
                             "-t", "40", "-an", "-sn", "-dn", "-threads", "2",
-                            "-vf", "scale=480:270:force_original_aspect_ratio=increase,crop=480:270,fps=24",
-                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-pix_fmt", "yuv420p",
+                            "-vf", "scale=960:540:force_original_aspect_ratio=increase,crop=960:540,fps=24",
+                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-pix_fmt", "yuv420p",
                             "-movflags", "+faststart", temp],
                            timeout=180, check=True, capture_output=True, stdin=subprocess.DEVNULL)
             if Path(temp).stat().st_size < 1024: raise ValueError("Bewegend voorbeeld is leeg")

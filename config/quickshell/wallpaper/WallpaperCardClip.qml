@@ -12,8 +12,9 @@ Item {
     property bool ready: false
     readonly property bool failed: player.error !== MediaPlayer.NoError
     readonly property alias texture: frame
-    width: 480
-    height: 270
+    // Zelfde maat als de loopjes uit backend.py make_clip.
+    width: 960
+    height: 540
 
     MediaPlayer {
         id: player

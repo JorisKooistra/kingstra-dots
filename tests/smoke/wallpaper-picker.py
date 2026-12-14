@@ -309,7 +309,7 @@ class PickerTests(unittest.TestCase):
         clip = Path(picker.urllib.parse.unquote(picker.urllib.parse.urlparse(first["url"]).path))
         size = picker.subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
                                       "-of", "csv=p=0:s=x", str(clip)], capture_output=True, text=True).stdout.strip()
-        self.assertEqual(size, "480x270")
+        self.assertEqual(size, "960x540")
         stamp = clip.stat().st_mtime_ns
         self.assertEqual(self.capture(picker.make_clip, str(video))[0]["url"], first["url"])
         self.assertEqual(clip.stat().st_mtime_ns, stamp)

@@ -971,6 +971,36 @@ PanelWindow {
         veil: c.surface
         shown: root.backdropEnabled
     }
+    // Waaier schermvullend (zoals skwd-wall v2): de kaarten liggen over het
+    // hele scherm met de punt aan de rechterrand; kop, zoekbalk en knoppen
+    // zweven erboven op een zachte schaduw. Andere weergaven blijven in hun vak.
+    readonly property bool fanFullscreen: mode === "fan" && !externalSource
+    Item {
+        id: fanStage
+        objectName: "fan-stage"
+        anchors.fill: parent
+        visible: root.fanFullscreen
+    }
+    Rectangle {
+        visible: root.fanFullscreen
+        anchors { left: parent.left; right: parent.right; top: parent.top }
+        height: Math.min(parent.height * 0.36, 380)
+        gradient: Gradient {
+            GradientStop { position: 0; color: Qt.rgba(c.surface.r, c.surface.g, c.surface.b, 0.88) }
+            GradientStop { position: 0.55; color: Qt.rgba(c.surface.r, c.surface.g, c.surface.b, 0.55) }
+            GradientStop { position: 1; color: Qt.rgba(c.surface.r, c.surface.g, c.surface.b, 0) }
+        }
+    }
+    Rectangle {
+        visible: root.fanFullscreen
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+        height: Math.min(parent.height * 0.32, 340)
+        gradient: Gradient {
+            GradientStop { position: 0; color: Qt.rgba(c.surface.r, c.surface.g, c.surface.b, 0) }
+            GradientStop { position: 0.45; color: Qt.rgba(c.surface.r, c.surface.g, c.surface.b, 0.55) }
+            GradientStop { position: 1; color: Qt.rgba(c.surface.r, c.surface.g, c.surface.b, 0.88) }
+        }
+    }
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Math.max(24, Math.min(root.width, root.height) * 0.045)
@@ -1382,6 +1412,8 @@ PanelWindow {
             }
             Loader {
                 id: views
+                // Waaier: naar het schermvullende vlak onder de knoppen.
+                parent: root.fanFullscreen ? fanStage : viewport
                 anchors.fill: parent
                 sourceComponent: root.mode === "wall" ? gridComponent : carouselComponent
                 onLoaded: Qt.callLater(function () {

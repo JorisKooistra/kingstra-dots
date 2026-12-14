@@ -367,6 +367,8 @@ Item {
                     livePreviews: carousel.controller.livePreviews !== false
                     liveAllowed: Math.abs(column.distance) < 1.5 && (carousel.rows === 1 || index === carousel.selectionRow) && column.visible && column.opacity > 0.3
                     clipSource: carousel.controller.clipFor ? carousel.controller.clipFor(itemData) : ""
+                    // Waaier: gekozen eigen foto scherp op schermmaat.
+                    fullSource: carousel.fan && fanCentre && carousel.fanOpen > 0.95 && carousel.controller.sourceTab === "local" && !!itemData.path && itemData.type !== "video" ? "file://" + itemData.path.split("/").map(encodeURIComponent).join("/") : ""
                     onClipRequested: if (carousel.controller.requestClip) carousel.controller.requestClip(itemData)
                     onPicked: carousel.controller.activate(flatIndex)
                     onApplyRequested: carousel.controller.applyAt(flatIndex)

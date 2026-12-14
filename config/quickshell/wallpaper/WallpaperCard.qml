@@ -42,6 +42,10 @@ Item {
     property bool livePreviews: true
     property bool liveAllowed: false
     property url clipSource: ""
+    // Schermvullende Waaier: de gekozen kaart laadt het origineel op
+    // schermmaat (na een korte rustpauze), tot dan blijft de thumbnail staan.
+    property url fullSource: ""
+    property url fullLoaded: ""
     readonly property bool liveWanted: livePreviews && isVideo && !remote && !!itemData.path && (liveAllowed || hovered)
     // Pas na een korte rustpauze starten: bij snel scrollen geen decoders
     // aanmaken en weer weggooien voor elke kaart die voorbijkomt.
@@ -58,6 +62,9 @@ Item {
         return {
             source: imageSource,
             image: image.status,
+            full: fullLoaded.toString(),
+            fullReady: fullReady,
+            fullSize: Qt.size(fullImage.implicitWidth, fullImage.implicitHeight),
             live: liveActive,
             clip: clipSource.toString(),
             liveOpacity: liveEffect.opacity,
@@ -86,6 +93,29 @@ Item {
         sourceSize.height: 480
     }
     Image {
+        id: fullImage
+        visible: false
+        source: card.fullLoaded
+        asynchronous: true
+        cache: false
+        // Alleen de hoogte: de breedte volgt de verhouding van het beeld.
+        sourceSize.height: Math.min(2160, Math.ceil(card.height))
+    }
+    onFullSourceChanged: {
+        fullDelay.stop();
+        if (!fullSource.toString())
+            fullLoaded = "";
+        else if (fullSource.toString() !== fullLoaded.toString())
+            fullDelay.restart();
+    }
+    Timer {
+        id: fullDelay
+        interval: 220
+        onTriggered: card.fullLoaded = card.fullSource
+    }
+    readonly property bool fullReady: !!fullLoaded.toString() && fullImage.status === Image.Ready
+    readonly property Image stillImage: fullReady ? fullImage : image
+    Image {
         id: placeholder
         visible: false
         source: "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1" fill="' + String(card.colors.surfaceContainerHigh) + '"/></svg>')
@@ -94,9 +124,9 @@ Item {
         id: effect
         anchors.fill: parent
         visible: image.status === Image.Ready || placeholder.status === Image.Ready
-        property var source: image.status === Image.Ready ? image : placeholder
+        property var source: card.stillImage.status === Image.Ready ? card.stillImage : placeholder
         property vector2d cardSize: Qt.vector2d(width, height)
-        readonly property real sourceAspect: Math.max(1, image.implicitWidth) / Math.max(1, image.implicitHeight)
+        readonly property real sourceAspect: Math.max(1, card.stillImage.implicitWidth) / Math.max(1, card.stillImage.implicitHeight)
         readonly property real targetAspect: Math.max(1, width) / Math.max(1, height)
         property vector2d cropScale: Qt.vector2d(Math.min(1, targetAspect / sourceAspect), Math.min(1, sourceAspect / targetAspect))
         property color accent: card.colors.primary
@@ -155,7 +185,7 @@ Item {
         // Loader kan al Ready melden terwijl item nog null is (live gezien).
         property var source: clipLoader.item ? clipLoader.item.texture : placeholder
         property vector2d cardSize: Qt.vector2d(width, height)
-        // Loopjes zijn altijd 480×270 (16:9), zie backend.py make_clip.
+        // Loopjes zijn altijd 960×540 (16:9), zie backend.py make_clip.
         readonly property real targetAspect: Math.max(1, width) / Math.max(1, height)
         property vector2d cropScale: Qt.vector2d(Math.min(1, targetAspect / (16 / 9)), Math.min(1, (16 / 9) / targetAspect))
         property color accent: effect.accent
