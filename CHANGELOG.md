@@ -10,7 +10,7 @@ Versions follow `YYYY.MM.N` (year, month, release within that month). The curren
 
 ### Foutmeldingen in het shell-log opgeruimd
 - Draaitafel, walkman en discman gaven bij elke opbouw "Unable to assign [undefined]": kleine onderdelen lazen de maat van hun ouder voordat die er was. Ze lezen nu een vaste maat.
-- Een actieknop in een melding gaf "card is not defined" als de app de melding al opruimde. De melding schuift nu eerst weg en voert dan de actie uit.
+- Een actieknop in een melding gaf "card is not defined" als de app de melding al opruimde. De melding schuift nu eerst weg en voert dan de actie uit. Hetzelfde voor klikken op de melding zelf en voor een snel antwoord ("leave is not a function").
 
 ### Modules: elk onderdeel van de shell met een eigen pagina
 - Instellingen › **Modules** werkt nu zoals bij Cykler: een lijst per groep (Balk en panelen, Bureaublad) met per module of hij aan staat. Een rij opent de pagina van die module: bovenaan **Aan**, daaronder zijn eigen instellingen.
