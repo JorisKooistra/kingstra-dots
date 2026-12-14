@@ -4,6 +4,9 @@ Versions follow `YYYY.MM.N` (year, month, release within that month). The curren
 
 ## Unreleased
 
+### Klok in de kalender: seconden knipperen niet meer
+- De seconden naast de grote klok in de kalender sprongen elke tik even fel en daarna gedimd. Ze staan nu rustig op vaste helderheid; de rest van de kalender en zijn animaties blijven gelijk.
+
 ### Wallpaperkiezer: bewegende videokaarten en Waaier
 - **Videokaarten bewegen.** De gekozen video en zijn directe buren spelen in de kiezer een klein stil loopje af (in hexagons alleen de rij van je keuze); met de muis erboven speelt een videokaart ook. Het loopje vloeit over het stilstaande frame in dezelfde vorm (afgeronde hoeken, hexagon, boog). Bij snel scrollen start er niets: pas na een korte rustpauze.
 - Loopjes worden één keer gemaakt (`backend.py clip`: 480×270, 24 fps, geen geluid, max. 40 s, lage prioriteit) in `~/.cache/kingstra/wallpaper-picker/clips` en verdwijnen vanzelf als de video weg is. Uit te zetten in Instellingen › Bureaublad › Wallpapers › Bewegende videokaarten.

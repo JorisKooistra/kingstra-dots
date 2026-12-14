@@ -49,19 +49,12 @@ Item {
     // opnieuw wordt opgebouwd.
     property var todayDate: new Date()
     onTodayKeyChanged: todayDate = new Date()
-    property real secondPulse: 1.0
-    NumberAnimation on secondPulse {
-        id: pulseReset
-        to: 1.0; duration: 600; easing.type: Easing.OutQuint; running: false
-    }
 
     Timer {
         interval: 1000; running: true; repeat: true
         onTriggered: {
             let previousKey = window.todayKey;
             window.currentTime = new Date();
-            window.secondPulse = 1.06;
-            pulseReset.start();
             // Na middernacht schuift "vandaag" mee als die geselecteerd was.
             if (window.selectedDateKey === previousKey && window.todayKey !== previousKey)
                 window.selectedDateKey = window.todayKey;
@@ -386,7 +379,8 @@ Item {
                     font.weight: Font.Bold
                     font.pixelSize: 18
                     color: window.timeAccent
-                    opacity: window.secondPulse > 1.02 ? 1.0 : 0.6
+                    // Rustig: vaste helderheid, geen flits bij elke tik.
+                    opacity: 0.75
                     Behavior on color { ColorAnimation { duration: ThemeConfig.duration(1000) } }
                 }
             }
