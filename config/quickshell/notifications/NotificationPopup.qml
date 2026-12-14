@@ -700,9 +700,10 @@ FocusScope {
                     function send() {
                         let text = replyInput.text.trim();
                         if (text === "" || !card.notification) return;
-                        card.notification.sendInlineReply(text);
+                        const n = card.notification;
                         replyInput.text = "";
                         card.leave();
+                        n.sendInlineReply(text);
                     }
 
                     RowLayout {
@@ -765,8 +766,10 @@ FocusScope {
             acceptedButtons: Qt.LeftButton
             enabled: card.hasDefault
             onTapped: {
-                NotificationService.invokeDefault(card.notification);
+                // Eerst weg-animatie: invokeDefault() kan card direct opruimen.
+                const n = card.notification;
                 card.leave();
+                NotificationService.invokeDefault(n);
             }
         }
 
