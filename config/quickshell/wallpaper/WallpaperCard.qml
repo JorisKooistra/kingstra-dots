@@ -29,6 +29,16 @@ Item {
     readonly property bool highlighted: selected || hovered
     readonly property bool captionVisible: highlighted || current || itemData.favorite === true
     property string fontFamily: "Sans Serif"
+    // Bewegende kaart (idee uit skwd-wall v2): de host bepaalt welke kaarten
+    // mogen spelen (gekozen + buren); bij hover speelt een videokaart ook.
+    property bool livePreviews: true
+    property bool liveAllowed: false
+    property url clipSource: ""
+    readonly property bool liveWanted: livePreviews && isVideo && !remote && !!itemData.path && (liveAllowed || hovered)
+    // Pas na een korte rustpauze starten: bij snel scrollen geen decoders
+    // aanmaken en weer weggooien voor elke kaart die voorbijkomt.
+    property bool liveActive: false
+    signal clipRequested
     signal picked
     signal favoriteRequested
     signal applyRequested
@@ -40,6 +50,9 @@ Item {
         return {
             source: imageSource,
             image: image.status,
+            live: liveActive,
+            clip: clipSource.toString(),
+            liveOpacity: liveEffect.opacity,
             shader: effect.status,
             log: effect.log,
             width: width,
@@ -83,6 +96,62 @@ Item {
         property real borderWidth: card.highlighted ? 3 : (card.current ? 1 : 0)
         property real imageOpacity: card.highlighted ? 1 : 0.8
         property vector4d curveParams: Qt.vector4d(card.curveX, card.curveViewportWidth, card.curveAmount, 0)
+        mesh: GridMesh {
+            resolution: card.curveViewportWidth ? Qt.size(12, 6) : Qt.size(1, 1)
+        }
+        fragmentShader: card.shaderSource
+        vertexShader: card.vertexSource
+    }
+    onLiveWantedChanged: {
+        if (liveWanted)
+            liveDelay.restart();
+        else {
+            liveDelay.stop();
+            liveActive = false;
+        }
+    }
+    Timer {
+        id: liveDelay
+        interval: 280
+        onTriggered: {
+            card.liveActive = card.liveWanted;
+            if (card.liveActive && !card.clipSource.toString())
+                card.clipRequested();
+        }
+    }
+    Loader {
+        id: clipLoader
+        // Blijft staan tot de kaart weer helemaal is teruggefaded.
+        active: !!card.clipSource.toString() && (card.liveActive || liveEffect.opacity > 0.001)
+        // Niet onzichtbaar maken: de video moet nog getekend worden naar de
+        // textuur; hideSource in WallpaperCardClip houdt hem zelf verborgen.
+        asynchronous: true
+        source: "WallpaperCardClip.qml"
+        onLoaded: item.source = Qt.binding(() => card.clipSource)
+    }
+    // Zelfde vormshader als hierboven, met het videoloopje als bron; vloeit
+    // over het stilstaande frame heen in plaats van het hard te vervangen.
+    ShaderEffect {
+        id: liveEffect
+        anchors.fill: parent
+        opacity: card.liveActive && clipLoader.status === Loader.Ready && clipLoader.item.ready && !clipLoader.item.failed ? 1 : 0
+        visible: opacity > 0.001 && clipLoader.status === Loader.Ready
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 320
+                easing.type: Easing.InOutQuad
+            }
+        }
+        property var source: clipLoader.status === Loader.Ready ? clipLoader.item.texture : placeholder
+        property vector2d cardSize: Qt.vector2d(width, height)
+        // Loopjes zijn altijd 480×270 (16:9), zie backend.py make_clip.
+        readonly property real targetAspect: Math.max(1, width) / Math.max(1, height)
+        property vector2d cropScale: Qt.vector2d(Math.min(1, targetAspect / (16 / 9)), Math.min(1, (16 / 9) / targetAspect))
+        property color accent: effect.accent
+        property real shapeKind: effect.shapeKind
+        property real borderWidth: effect.borderWidth
+        property real imageOpacity: effect.imageOpacity
+        property vector4d curveParams: effect.curveParams
         mesh: GridMesh {
             resolution: card.curveViewportWidth ? Qt.size(12, 6) : Qt.size(1, 1)
         }

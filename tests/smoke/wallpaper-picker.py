@@ -291,6 +291,33 @@ class PickerTests(unittest.TestCase):
         self.capture(picker.preferences, "mode", "coverflow")
         self.assertEqual(self.capture(picker.catalog)[0]["settings"]["mode"], "coverflow")
 
+    def test_fan_and_live_preview_preferences_are_persisted(self):
+        self.capture(picker.preferences, "mode", "fan")
+        self.capture(picker.preferences, "livePreviews", "false")
+        settings = self.capture(picker.catalog)[0]["settings"]
+        self.assertEqual(settings["mode"], "fan")
+        self.assertIs(settings["livePreviews"], False)
+
+    @unittest.skipUnless(picker.shutil.which("ffmpeg"), "ffmpeg ontbreekt")
+    def test_video_card_clip_is_small_cached_and_only_from_library(self):
+        video = self.folder / "golf.mp4"
+        picker.subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=1920x1080:rate=30:duration=2",
+                               "-pix_fmt", "yuv420p", str(video)], check=True)
+        first = self.capture(picker.make_clip, str(video))[0]
+        self.assertEqual(first["event"], "clip")
+        self.assertEqual(first["path"], str(video))
+        clip = Path(picker.urllib.parse.unquote(picker.urllib.parse.urlparse(first["url"]).path))
+        size = picker.subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                                      "-of", "csv=p=0:s=x", str(clip)], capture_output=True, text=True).stdout.strip()
+        self.assertEqual(size, "480x270")
+        stamp = clip.stat().st_mtime_ns
+        self.assertEqual(self.capture(picker.make_clip, str(video))[0]["url"], first["url"])
+        self.assertEqual(clip.stat().st_mtime_ns, stamp)
+        outside = self.base / "elders.mp4"
+        outside.write_bytes(video.read_bytes())
+        with self.assertRaisesRegex(ValueError, "wallpapermap"):
+            picker.make_clip(str(outside))
+
     def test_first_save_fetches_image_and_tag_metadata_in_parallel(self):
         url = "https://w.wallhaven.cc/full/ab/wallhaven-abc123.jpg"
         picker.atomic_json(picker.CACHE / "search/wallhaven-abc123.json", {"id": "abc123", "path": url})

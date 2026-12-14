@@ -4,6 +4,11 @@ Versions follow `YYYY.MM.N` (year, month, release within that month). The curren
 
 ## Unreleased
 
+### Wallpaperkiezer: bewegende videokaarten en Waaier
+- **Videokaarten bewegen.** De gekozen video en zijn directe buren spelen in de kiezer een klein stil loopje af (in hexagons alleen de rij van je keuze); met de muis erboven speelt een videokaart ook. Het loopje vloeit over het stilstaande frame in dezelfde vorm (afgeronde hoeken, hexagon, boog). Bij snel scrollen start er niets: pas na een korte rustpauze.
+- Loopjes worden één keer gemaakt (`backend.py clip`: 480×270, 24 fps, geen geluid, max. 40 s, lage prioriteit) in `~/.cache/kingstra/wallpaper-picker/clips` en verdwijnen vanzelf als de video weg is. Uit te zetten in Instellingen › Bureaublad › Wallpapers › Bewegende videokaarten.
+- **Nieuwe weergave Waaier**: smalle kaarten draaien rond één punt onder het scherm, de gekozen kaart staat rechtop en klapt breed open. Te kiezen in de kiezer en bij Weergave bij openen. Idee voor beide uit skwd-wall v2, zelf gebouwd.
+
 ### Super+Ctrl+scrollen (werkvlakzoom) weer terug na bibliotheekupdate
 - Op 26 nov kreeg hyprgraphics een nieuwe soname (.so.5 -> .so.6) en herbouwde Arch Hyprland met dezelfde commit-hash. De zoom-plugin was tegen .so.5 gebouwd, laadde stil niet meer, en dan maakt `binds.lua` de Super+Ctrl+wiel-toetsen niet aan. `kingstra-build-native-zoom` neemt nu de versies van aquamarine, hyprutils, hyprgraphics, hyprlang en hyprcursor op in de bouwsleutel en bouwt opnieuw als een bestaande build een bibliotheek mist (`ldd` "not found").
 

@@ -486,6 +486,31 @@ PanelWindow {
         applyProcess.command = worker(["apply", path]);
         applyProcess.running = true;
     }
+    // Bewegende videokaarten: loopjes worden één voor één gemaakt (backend.py
+    // clip) en daarna onthouden; de kaart vraagt er zelf om als hij mag spelen.
+    property bool livePreviews: true
+    property var clips: ({})
+    property var clipQueue: []
+    property var clipFailed: ({})
+    function clipFor(item) {
+        return item && item.path ? (clips[item.path] || "") : "";
+    }
+    function requestClip(item) {
+        if (!livePreviews || !item || !item.path || item.type !== "video" || clips[item.path] || clipFailed[item.path] || clipQueue.indexOf(item.path) >= 0)
+            return;
+        // Nieuwste wens eerst: wat je nu bekijkt gaat voor wat al voorbij is.
+        clipQueue = [item.path].concat(clipQueue).slice(0, 6);
+        nextClip();
+    }
+    function nextClip() {
+        if (clipProcess.running || !clipQueue.length)
+            return;
+        let path = clipQueue[0];
+        clipQueue = clipQueue.slice(1);
+        clipProcess.clipPath = path;
+        clipProcess.command = worker(["clip", path]);
+        clipProcess.running = true;
+    }
     function thumbnailFor(item) {
         return thumbnails[item.path] || thumbnails[item.id] || ({});
     }
@@ -500,6 +525,7 @@ PanelWindow {
                 sortMode = event.settings.sort || "color";
                 pickerLayout = event.settings.layout || ({});
                 backdropEnabled = event.settings.backdrop !== false;
+                livePreviews = event.settings.livePreviews !== false;
                 excludeAi = event.settings.excludeAi === true;
                 hiddenSources = event.settings.hiddenSources || [];
                 catalogInitialized = true;
@@ -563,7 +589,7 @@ PanelWindow {
             root.close();
         }
         function view(mode: string): void {
-            if (["hex", "slices", "wall", "mosaic", "coverflow", "orbit"].includes(mode))
+            if (["hex", "slices", "wall", "mosaic", "coverflow", "orbit", "fan"].includes(mode))
                 root.setMode(mode);
         }
         function move(delta: int): void {
@@ -843,6 +869,26 @@ PanelWindow {
             }
         }
         onExited: Qt.callLater(root.finishClose)
+    }
+    Process {
+        id: clipProcess
+        property string clipPath: ""
+        stdout: SplitParser {
+            onRead: data => {
+                let event = root.parse(data);
+                if (event.event === "clip" && event.path && event.url) {
+                    let next = Object.assign({}, root.clips);
+                    next[event.path] = event.url;
+                    root.clips = next;
+                } else if (event.event === "error") {
+                    // Geen melding: de kaart blijft gewoon stilstaan.
+                    let failed = Object.assign({}, root.clipFailed);
+                    failed[clipProcess.clipPath] = true;
+                    root.clipFailed = failed;
+                }
+            }
+        }
+        onExited: Qt.callLater(root.nextClip)
     }
     Process {
         id: applyProcess
@@ -1277,6 +1323,10 @@ PanelWindow {
                     {
                         key: "orbit",
                         label: "Orbit"
+                    },
+                    {
+                        key: "fan",
+                        label: "Waaier"
                     }
                 ]
                 PickerButton {
@@ -1591,6 +1641,10 @@ PanelWindow {
                 selected: root.selected === index
                 fontFamily: root.uiFont
                 current: !!itemData.path && itemData.path === root.currentPath
+                livePreviews: root.livePreviews
+                liveAllowed: root.selected === index
+                clipSource: root.clipFor(itemData)
+                onClipRequested: root.requestClip(itemData)
                 onPicked: root.activate(index)
                 onApplyRequested: root.applyAt(index)
                 onDownloadRequested: root.downloadAt(index)

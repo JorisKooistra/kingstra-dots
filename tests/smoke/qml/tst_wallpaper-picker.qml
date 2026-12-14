@@ -57,6 +57,16 @@ Item {
         colors: fakeColors
     }
     WallpaperCard {
+        id: liveCard
+        visible: false
+        width: 200
+        height: 120
+        property int clipRequests: 0
+        itemData: ({ name: "loop", path: "/fake/loop.mp4", type: "video" })
+        colors: fakeColors
+        onClipRequested: clipRequests++
+    }
+    WallpaperCard {
         id: hoverCard
         x: 200
         y: 200
@@ -240,7 +250,7 @@ Item {
             compare(fakeController.selected, 9);
         }
         function test_hover_lights_and_labels_all_shapes_without_changing_selection() {
-            for (let shape of ["slices", "hex", "wall", "mosaic", "coverflow", "orbit"]) {
+            for (let shape of ["slices", "hex", "wall", "mosaic", "coverflow", "orbit", "fan"]) {
                 hoverCard.shape = shape;
                 hoverCard.visible = true;
                 wait(25); // Let the exposed item reach the offscreen scene first.
@@ -469,7 +479,7 @@ Item {
             verify(!carousel.moving);
         }
         function test_slices_and_mosaic_keep_animated_navigation() {
-            for (let mode of ["slices", "mosaic", "coverflow", "orbit"]) {
+            for (let mode of ["slices", "mosaic", "coverflow", "orbit", "fan"]) {
                 fakeController.mode = mode;
                 fakeController.selected = 0;
                 carousel.positionSelected(false);
@@ -491,6 +501,35 @@ Item {
                 verify(carousel.contentX > start + 1, mode + " did not settle forward: " + start + " -> " + carousel.contentX);
                 verify(!carousel.moving, mode + " motion did not stop: " + JSON.stringify(carousel.inspect()));
             }
+        }
+        function test_fan_opens_the_chosen_card_and_fans_out_the_rest() {
+            fakeController.mode = "fan";
+            fakeController.selected = 0;
+            carousel.positionSelected(false);
+            wait(400);
+            verify(carousel.fan);
+            fuzzyCompare(carousel.inspect().currentWidth, carousel.fanExpanded, 1);
+            fuzzyCompare(carousel.fanAngle(0), 0, 0.001);
+            verify(carousel.fanAngle(1) > carousel.fanStep);
+            fuzzyCompare(carousel.fanAngle(-2), -carousel.fanAngle(2), 0.001);
+            let point = carousel.selectionPoint();
+            fuzzyCompare(point.x, carousel.width / 2, 2);
+            fakeController.mode = "hex";
+            carousel.positionSelected(false);
+        }
+        function test_video_card_plays_only_when_allowed_and_asks_for_a_clip() {
+            liveCard.livePreviews = true;
+            liveCard.liveAllowed = false;
+            wait(400);
+            verify(!liveCard.liveActive);
+            liveCard.liveAllowed = true;
+            verify(!liveCard.liveActive); // korte rustpauze eerst
+            tryCompare(liveCard, "liveActive", true, 1000);
+            compare(liveCard.clipRequests, 1);
+            liveCard.livePreviews = false;
+            compare(liveCard.liveActive, false);
+            liveCard.livePreviews = true;
+            liveCard.liveAllowed = false;
         }
         function test_large_library_stays_virtualized() {
             let next = [];

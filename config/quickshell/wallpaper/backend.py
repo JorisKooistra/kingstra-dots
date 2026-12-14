@@ -49,7 +49,7 @@ _videonorm_spec.loader.exec_module(videonorm)
 # Tabs die standaard verborgen zijn (Instellingen › Bureaublad › Wallpapers):
 # weinig resultaten, te kleine beelden of grotendeels hetzelfde aanbod.
 DEFAULT_HIDDEN_SOURCES = ["goodfon", "hdqwalls", "pixabay", "wallpaperscraft", "wallpaperswide", "wallpaperscom"]
-VIEW_MODES = {"slices", "hex", "wall", "mosaic", "coverflow", "orbit"}
+VIEW_MODES = {"slices", "hex", "wall", "mosaic", "coverflow", "orbit", "fan"}
 
 
 class ExcludedAI(ValueError):
@@ -143,7 +143,7 @@ def atomic_json(path, data):
 
 
 def preferences(key, value):
-    if key not in {"mode", "favorites", "sort", "backdrop", "excludeAi", "hiddenSources", "videoHeight", "videoFps", "hexRows"}:
+    if key not in {"mode", "favorites", "sort", "backdrop", "excludeAi", "livePreviews", "hiddenSources", "videoHeight", "videoFps", "hexRows"}:
         raise ValueError("Onbekende instelling")
     SETTINGS.parent.mkdir(parents=True, exist_ok=True)
     with SETTINGS.with_suffix(".lock").open("a") as lock:
@@ -173,7 +173,7 @@ def preferences(key, value):
             if value not in VIEW_MODES:
                 raise ValueError("Onbekende weergave")
             data[key] = value
-        elif key in {"backdrop", "excludeAi"}:
+        elif key in {"backdrop", "excludeAi", "livePreviews"}:
             if value not in {"true", "false"}: raise ValueError("Ongeldige achtergrondinstelling")
             data[key] = value == "true"
         else:
@@ -439,8 +439,9 @@ def catalog():
     folder = library()
     settings = read_json(SETTINGS)
     upstream_mode = skwd_config().get("components", {}).get("wallpaperSelector", {}).get("displayMode", "hex")
-    settings.setdefault("mode", upstream_mode if upstream_mode in {"hex", "slices", "wall", "mosaic", "coverflow", "orbit"} else "hex")
+    settings.setdefault("mode", upstream_mode if upstream_mode in VIEW_MODES else "hex")
     settings.setdefault("backdrop", True)
+    settings.setdefault("livePreviews", True)
     settings.setdefault("sort", "color")
     settings.setdefault("hiddenSources", DEFAULT_HIDDEN_SOURCES)
     layout = skwd_config().get("components", {}).get("wallpaperSelector", {})
@@ -535,7 +536,7 @@ def remote_thumbnail(item):
 def trim_cache(keep_thumbs=None):
     # Interrupted workers can leave an unpublished temporary file. Network and
     # decoder timeouts are far shorter than this grace period.
-    for folder in ("thumbs", "remote", "search", "previews"):
+    for folder in ("thumbs", "clips", "remote", "search", "previews"):
         for path in (CACHE / folder).glob("*"):
             if path.name.startswith((".picker-", ".wallhaven-", "tmp")):
                 with contextlib.suppress(OSError):
@@ -545,7 +546,7 @@ def trim_cache(keep_thumbs=None):
     # andere groep opnieuw gemaakt. Alleen thumbs van bestanden die niet meer
     # bestaan (of veranderd zijn) gaan weg; dat weet alleen catalog().
     if keep_thumbs is not None:
-        for path in (CACHE / "thumbs").glob("*"):
+        for path in [*(CACHE / "thumbs").glob("*"), *(CACHE / "clips").glob("*")]:
             key = path.name.split(".", 1)[0]
             if key in keep_thumbs or path.name.startswith((".picker-", "tmp")): continue
             with contextlib.suppress(OSError):
@@ -1141,6 +1142,42 @@ def trash(path):
     emit("removed", id="", path=str(original), remaining="")
 
 
+def make_clip(path):
+    """Klein loopje (480 px, geen geluid) voor een bewegende videokaart.
+
+    Eén keer per video in ~/.cache/kingstra/wallpaper-picker/clips; de naam
+    volgt de thumbnailsleutel, dus een gewijzigde of verwijderde video ruimt
+    trim_cache() vanzelf op. Lang genoeg om de eigen lus van de video te
+    houden (die is al naadloos gemaakt), maar nooit langer dan 40 s.
+    """
+    original = Path(path)
+    path = original.resolve(strict=True)
+    folder = library().resolve()
+    if folder not in path.parents or not path.is_file() or path.suffix.lower() not in VIDEOS:
+        raise ValueError("Alleen video's uit je wallpapermap krijgen een bewegend voorbeeld")
+    # Zelfde sleutel als de thumbnail in catalog(), zodat het opruimen klopt.
+    target = CACHE / "clips" / (thumbnail_key(original) + ".mp4")
+    if not target.is_file() or target.stat().st_size < 1024:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd, temp = tempfile.mkstemp(dir=target.parent, prefix="tmp", suffix=".mp4")
+        os.close(fd)
+        try:
+            # Laag gewicht: één draad, lage prioriteit, zodat de kiezer en de
+            # rest van de pc soepel blijven terwijl het loopje wordt gemaakt.
+            subprocess.run(["nice", "-n", "15", "ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(path),
+                            "-t", "40", "-an", "-sn", "-dn", "-threads", "2",
+                            "-vf", "scale=480:270:force_original_aspect_ratio=increase,crop=480:270,fps=24",
+                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-pix_fmt", "yuv420p",
+                            "-movflags", "+faststart", temp],
+                           timeout=180, check=True, capture_output=True, stdin=subprocess.DEVNULL)
+            if Path(temp).stat().st_size < 1024: raise ValueError("Bewegend voorbeeld is leeg")
+            os.replace(temp, target)
+        finally:
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(temp)
+    emit("clip", path=str(original), url=target.as_uri())
+
+
 def normalize_videos(path=""):
     """Video's in de collectie op maat zetten (alleen wat te groot/zwaar is).
     De actieve videowallpaper slaan we over; die volgt na een wissel."""
@@ -1235,6 +1272,7 @@ def main():
         transfer.add_argument("--exclude-ai", action="store_true")
     sub.add_parser("remove").add_argument("id")
     sub.add_parser("trash").add_argument("path")
+    sub.add_parser("clip").add_argument("path")
     sub.add_parser("apply").add_argument("path")
     sub.add_parser("providers")
     sub.add_parser("autotag")
@@ -1249,6 +1287,7 @@ def main():
         elif args.command == "preview": download(args.id, preview=True, exclude_ai=args.exclude_ai)
         elif args.command == "remove": remove(args.id)
         elif args.command == "trash": trash(args.path)
+        elif args.command == "clip": make_clip(args.path)
         elif args.command == "apply": apply(args.path)
         elif args.command == "autotag": emit("autotag", tagged=autotag_folder())
         elif args.command == "normalize": normalize_videos(args.path)

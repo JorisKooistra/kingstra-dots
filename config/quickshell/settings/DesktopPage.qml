@@ -51,7 +51,7 @@ Item {
             let hidden = hiddenSources.slice(), index = hidden.indexOf(value);
             if (index >= 0) hidden.splice(index, 1); else hidden.push(value);
             next.hiddenSources = hidden;
-        } else next[key] = key === "backdrop" ? value === "true" : key === "hexRows" ? Number(value) : value;
+        } else next[key] = key === "backdrop" || key === "livePreviews" || key === "excludeAi" ? value === "true" : key === "hexRows" ? Number(value) : value;
         picker = next;
         pickerError = "";
         pickerQueue = pickerQueue.concat([[key, String(value)]]);
@@ -327,7 +327,7 @@ Item {
                     colors: root.c
                     label: "Weergave bij openen"
                     hint: "In de kiezer kun je altijd even wisselen; de laatste keuze blijft bewaard."
-                    options: [{id: "wall", title: "Raster"}, {id: "hex", title: "Hexagons"}, {id: "slices", title: "Slices"}, {id: "mosaic", title: "Mozaïek"}, {id: "coverflow", title: "Coverflow"}, {id: "orbit", title: "Orbit"}]
+                    options: [{id: "wall", title: "Raster"}, {id: "hex", title: "Hexagons"}, {id: "slices", title: "Slices"}, {id: "mosaic", title: "Mozaïek"}, {id: "coverflow", title: "Coverflow"}, {id: "orbit", title: "Orbit"}, {id: "fan", title: "Waaier"}]
                     current: root.picker.mode || "hex"
                     onPicked: (value) => root.setPicker("mode", value)
                 }
@@ -344,6 +344,13 @@ Item {
                     hint: "Een vage versie van de gekozen wallpaper als achtergrond van de kiezer."
                     checked: root.picker.backdrop !== false
                     onToggled: (on) => root.setPicker("backdrop", on ? "true" : "false")
+                }
+                SimpleSwitch {
+                    colors: root.c
+                    label: "Bewegende videokaarten"
+                    hint: "De gekozen video en zijn buren spelen een klein stil loopje af. Uit = alleen het stilstaande beeld."
+                    checked: root.picker.livePreviews !== false
+                    onToggled: (on) => root.setPicker("livePreviews", on ? "true" : "false")
                 }
                 SimpleSwitch {
                     colors: root.c

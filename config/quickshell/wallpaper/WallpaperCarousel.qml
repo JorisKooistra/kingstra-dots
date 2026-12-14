@@ -14,6 +14,19 @@ Item {
     readonly property bool hex: mode === "hex"
     readonly property bool coverflow: mode === "coverflow"
     readonly property bool orbit: mode === "orbit"
+    // Waaier (idee uit skwd-wall v2): smalle kaarten draaien rond één punt
+    // onder het scherm; de gekozen kaart staat rechtop en klapt breed open.
+    readonly property bool fan: mode === "fan"
+    readonly property real fanHeight: Math.max(120, Math.min(height * 0.74, 560))
+    readonly property real fanTop: (height - fanHeight) / 2 - fanHeight * 0.04
+    readonly property real fanExpanded: Math.min(width * 0.5, fanHeight * 1.6, 900)
+    readonly property real fanRadius: Math.max(fanHeight * 2.2, height * 2.3)
+    readonly property real fanStep: (cardWidth * 0.5) / (fanRadius - fanHeight / 2) * 180 / Math.PI
+    readonly property real fanSpread: ((fanExpanded - cardWidth) / 2 + 8) / (fanRadius - fanHeight / 2) * 180 / Math.PI
+    function fanAngle(distance) {
+        let side = distance < 0 ? -1 : 1;
+        return distance * fanStep + side * Math.min(1, Math.abs(distance)) * fanSpread;
+    }
     readonly property bool looping: controller.sourceTab === "local"
     readonly property int rows: hex ? Math.max(1, Math.min(5, layout.hexRows || 2)) : (mode === "mosaic" ? 2 : 1)
     readonly property int baseColumns: Math.ceil(controller.items.length / rows)
@@ -31,8 +44,8 @@ Item {
     readonly property real sliceExpanded: Math.min(width * 0.48, 680)
     readonly property real mosaicHeight: Math.min(height * 0.44, 245)
     readonly property real coverWidth: orbit ? Math.min(490, width * 0.38, height * 1.1) : Math.min(680, width * 0.48, height * 1.5)
-    readonly property real pitch: hex ? stepX : (coverflow || orbit ? coverWidth * 0.46 : (mode === "slices" ? 112 + (layout.sliceSpacing === undefined ? -30 : layout.sliceSpacing) : Math.min(370, width * 0.3) + 12))
-    readonly property real cardWidth: hex ? hexWidth : (coverflow || orbit ? coverWidth : (mode === "slices" ? 112 : Math.min(370, width * 0.3)))
+    readonly property real pitch: fan ? 110 : hex ? stepX : (coverflow || orbit ? coverWidth * 0.46 : (mode === "slices" ? 112 + (layout.sliceSpacing === undefined ? -30 : layout.sliceSpacing) : Math.min(370, width * 0.3) + 12))
+    readonly property real cardWidth: fan ? Math.max(70, Math.min(150, width * 0.1)) : hex ? hexWidth : (coverflow || orbit ? coverWidth : (mode === "slices" ? 112 : Math.min(370, width * 0.3)))
     readonly property real origin: (width - cardWidth) / 2
     readonly property int visualIndex: Math.round(cameraX / pitch)
     readonly property int poolSize: Math.ceil(width / pitch) + 10
@@ -243,12 +256,12 @@ Item {
             required property int index
             readonly property int virtualIndex: carousel.firstColumn + Logic.modulo(index - carousel.firstColumn, carousel.poolSize)
             readonly property int baseIndex: carousel.looping ? Logic.modulo(virtualIndex, carousel.baseColumns) : virtualIndex
-            visible: baseIndex >= 0 && baseIndex < carousel.baseColumns && (!carousel.orbit || Math.abs(distance) < 6)
-            x: carousel.orbit ? carousel.origin + Math.sin(distance * 0.53) * carousel.width * 0.37 : carousel.origin + virtualIndex * carousel.pitch - carousel.cameraX
-            width: carousel.coverflow || carousel.orbit ? carousel.cardWidth : carousel.pitch
+            visible: baseIndex >= 0 && baseIndex < carousel.baseColumns && (!carousel.orbit || Math.abs(distance) < 6) && (!carousel.fan || Math.abs(distance) < 10)
+            x: carousel.fan ? carousel.origin : carousel.orbit ? carousel.origin + Math.sin(distance * 0.53) * carousel.width * 0.37 : carousel.origin + virtualIndex * carousel.pitch - carousel.cameraX
+            width: carousel.coverflow || carousel.orbit || carousel.fan ? carousel.cardWidth : carousel.pitch
             height: carousel.height
             readonly property real distance: virtualIndex - carousel.cameraX / carousel.pitch
-            z: carousel.coverflow || carousel.orbit ? 100 - Math.abs(distance) : 0
+            z: carousel.coverflow || carousel.orbit || carousel.fan ? 100 - Math.abs(distance) : 0
             readonly property real centerX: x + carousel.hexWidth / 2
             readonly property real spacingOffset: carousel.screenOffset(centerX)
             readonly property real side: centerX < carousel.width / 2 ? -1 : 1
@@ -256,8 +269,8 @@ Item {
             readonly property real coreHalf: carousel.width / 2 - carousel.hexWidth * 0.7
             readonly property real flight: carousel.hex ? Math.max(0, Math.min(1, (edgeDistance - coreHalf) / (carousel.hexWidth * 0.9))) : 0
             readonly property real flightEase: flight * flight * (3 - 2 * flight)
-            scale: carousel.orbit ? 1 - Math.min(0.48, Math.abs(distance) * 0.12) : (carousel.coverflow ? 1 - Math.min(0.35, Math.abs(distance) * 0.14) : 1 - flightEase)
-            opacity: carousel.coverflow || carousel.orbit ? Math.max(0, 1 - Math.max(0, Math.abs(distance) - 2) * 0.25) : 1 - flightEase
+            scale: carousel.fan ? 1 - Math.min(0.16, Math.abs(distance) * 0.018) : carousel.orbit ? 1 - Math.min(0.48, Math.abs(distance) * 0.12) : (carousel.coverflow ? 1 - Math.min(0.35, Math.abs(distance) * 0.14) : 1 - flightEase)
+            opacity: carousel.fan ? Math.max(0, Math.min(1, 1 - (Math.abs(distance) - 6.5) * 0.3)) : carousel.coverflow || carousel.orbit ? Math.max(0, 1 - Math.max(0, Math.abs(distance) - 2) * 0.25) : 1 - flightEase
             transformOrigin: carousel.coverflow || carousel.orbit ? Item.Center : (side < 0 ? Item.Left : Item.Right)
             transform: [Translate {
                 x: column.spacingOffset + column.side * column.flightEase * carousel.radius * 0.4
@@ -267,11 +280,16 @@ Item {
                 origin.y: carousel.height / 2
                 axis { x: 0; y: 1; z: 0 }
                 angle: carousel.orbit ? -Math.max(-65, Math.min(65, column.distance * 24)) : (carousel.coverflow ? -Math.max(-1, Math.min(1, column.distance)) * 52 : 0)
+            }, Rotation {
+                // Waaier: draaien rond het gedeelde punt onder de kaarten.
+                origin.x: carousel.cardWidth / 2
+                origin.y: carousel.fanTop + carousel.fanRadius
+                angle: carousel.fan ? carousel.fanAngle(column.distance) : 0
             }]
-            property real visualWidth: carousel.mode === "slices" && virtualIndex === carousel.visualIndex ? carousel.sliceExpanded : carousel.cardWidth
-            property real cardOffset: carousel.mode === "slices" ? (virtualIndex <= carousel.visualIndex ? -1 : 1) * (carousel.sliceExpanded - 112) / 2 : 0
+            property real visualWidth: (carousel.mode === "slices" || carousel.fan) && virtualIndex === carousel.visualIndex ? (carousel.fan ? carousel.fanExpanded : carousel.sliceExpanded) : carousel.cardWidth
+            property real cardOffset: carousel.fan ? -(visualWidth - carousel.cardWidth) / 2 : carousel.mode === "slices" ? (virtualIndex <= carousel.visualIndex ? -1 : 1) * (carousel.sliceExpanded - 112) / 2 : 0
             Behavior on visualWidth {
-                enabled: carousel.initialized && !carousel.snapping && carousel.mode === "slices"
+                enabled: carousel.initialized && !carousel.snapping && (carousel.mode === "slices" || carousel.fan)
                 NumberAnimation {
                     duration: 300
                     easing.type: Easing.OutCubic
@@ -314,12 +332,18 @@ Item {
                     current: !!itemData.path && itemData.path === carousel.controller.currentPath
                     width: column.visualWidth
                     x: column.cardOffset
-                    height: carousel.hex ? carousel.hexHeight : (carousel.coverflow || carousel.orbit ? carousel.cardWidth * 0.64 : (carousel.mode === "slices" ? Math.min(carousel.height * 0.85, 560) : carousel.mosaicHeight * (index === 0 ? (column.virtualIndex % 2 ? 0.8 : 1.2) : (column.virtualIndex % 2 ? 1.2 : 0.8))))
-                    y: carousel.hex ? carousel.cellY(column.virtualIndex, index) : (carousel.coverflow || carousel.orbit || carousel.mode === "slices" ? (carousel.height - height) / 2 : (carousel.height - carousel.mosaicHeight * 2 - 12) / 2 + (index === 0 ? 0 : carousel.mosaicHeight * (column.virtualIndex % 2 ? 0.8 : 1.2) + 12))
+                    height: carousel.fan ? carousel.fanHeight : carousel.hex ? carousel.hexHeight : (carousel.coverflow || carousel.orbit ? carousel.cardWidth * 0.64 : (carousel.mode === "slices" ? Math.min(carousel.height * 0.85, 560) : carousel.mosaicHeight * (index === 0 ? (column.virtualIndex % 2 ? 0.8 : 1.2) : (column.virtualIndex % 2 ? 1.2 : 0.8))))
+                    y: carousel.fan ? carousel.fanTop : carousel.hex ? carousel.cellY(column.virtualIndex, index) : (carousel.coverflow || carousel.orbit || carousel.mode === "slices" ? (carousel.height - height) / 2 : (carousel.height - carousel.mosaicHeight * 2 - 12) / 2 + (index === 0 ? 0 : carousel.mosaicHeight * (column.virtualIndex % 2 ? 0.8 : 1.2) + 12))
                     curveX: column.x + x + column.spacingOffset
                     curveViewportWidth: carousel.hex ? carousel.width : 0
                     curveAmount: carousel.arcHeight
-                    interactiveHover: carousel.coverflow || carousel.orbit ? Math.abs(column.distance) < 3.5 : (!carousel.hex || column.flight < 0.8)
+                    interactiveHover: carousel.fan ? Math.abs(column.distance) < 6 : carousel.coverflow || carousel.orbit ? Math.abs(column.distance) < 3.5 : (!carousel.hex || column.flight < 0.8)
+                    // Gekozen kaart en zijn directe buren spelen (max. 3, in
+                    // hexagons alleen de rij van de keuze); hover telt erbij.
+                    livePreviews: carousel.controller.livePreviews !== false
+                    liveAllowed: Math.abs(column.distance) < 1.5 && (carousel.rows === 1 || index === carousel.selectionRow) && column.visible && column.opacity > 0.3
+                    clipSource: carousel.controller.clipFor ? carousel.controller.clipFor(itemData) : ""
+                    onClipRequested: if (carousel.controller.requestClip) carousel.controller.requestClip(itemData)
                     onPicked: carousel.controller.activate(flatIndex)
                     onApplyRequested: carousel.controller.applyAt(flatIndex)
                     onDownloadRequested: carousel.controller.downloadAt(flatIndex)
