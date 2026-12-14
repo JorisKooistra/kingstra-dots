@@ -36,7 +36,7 @@ id="$("${S[@]}" bewaar Avond)"
 [[ "$("${S[@]}" lijst | field "['actief']")" == avond ]] || fail "terug"
 before="$("${S[@]}" lijst | field "['thema']")"
 "${S[@]}" willekeurig >/dev/null
-[[ "$("${S[@]}" lijst | field "['thema']")" != "$before" ]] || fail "willekeurig hield dezelfde balk"
+[[ "$("${S[@]}" lijst | field "['thema']")" == "$before" ]] || fail "willekeurig wisselde van thema"
 "${S[@]}" terug
 "${S[@]}" stand >/dev/null
 "${S[@]}" zet effecten normaal

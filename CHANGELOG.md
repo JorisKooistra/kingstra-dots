@@ -17,7 +17,6 @@ Versions follow `YYYY.MM.N` (year, month, release within that month). The curren
 
 ### Stijl in woorden: kiezen, willekeurig, bewaren en weggooien
 - **Instellingen › Uiterlijk** heeft nu zes keuzes zonder getallen: Hoeken (hoekig, zacht, gemiddeld, rond), Ruimte (krap, normaal, ruim), Effecten (uit, rustig, normaal, uitbundig: blur, schaduw, glas en gloed samen), Kleur uit je wallpaper, Licht of donker, Lettertype. Daaronder **Willekeurig** en **Bewaar als stijl** (met een naam, of leeg voor "Mijn stijl 1").
-- **Willekeurig** kiest ook een andere balk (een ander basisthema) en daarbij willekeurige keuzes; `kingstra stijl willekeurig --zelfde-balk` houdt de balk.
 - **Sfeer (Super+A)**, eerste rij heet nu **Stijl**: je bewaarde stijlen naast de zes thema's, plus Willekeurig en Aanpassen…. Een kruisje bij hover (of Delete) gooit een stijl weg; het eiland biedt Ongedaan maken. Ingebouwde thema's worden dan alleen verborgen.
 - Een stijl = basisthema (de balk) + jouw keuzes. Bewaard in `~/.local/state/kingstra/stijlen/`; de keuzes gaan zoals voorheen in `theme-overrides/`, het thema-bestand blijft heel. Nieuw commando `kingstra stijl` (lijst, stand, zet, willekeurig, bewaar, laad, weg, herstel, terug).
 

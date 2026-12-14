@@ -11,8 +11,7 @@ Gebruik:
   kingstra-stijl lijst                 JSON: stijlen en welke nu actief is
   kingstra-stijl stand                 JSON: huidige keuze per knop
   kingstra-stijl zet <knop> <keuze>    hoeken|ruimte|effecten|accent|modus|letter
-  kingstra-stijl willekeurig           willekeurige balk (basisthema) en knoppen
-                                       (--zelfde-balk: alleen de knoppen)
+  kingstra-stijl willekeurig           alle knoppen een willekeurige keuze
   kingstra-stijl bewaar [naam]         huidige stand bewaren, print de id
   kingstra-stijl laad <id>             stijl toepassen
   kingstra-stijl weg <id>              stijl weggooien (ingebouwd: verbergen)
@@ -282,19 +281,14 @@ def main() -> None:
         set_knob(theme, rest[0], rest[1])
         apply(theme)
     elif cmd == "willekeurig":
-        # Ook de balk: een ander basisthema dan nu (uit de niet-verborgen), en
-        # alleen de knoppen als je "--zelfde-balk" meegeeft.
+        # Alleen de keuzes; het thema (en dus de balk) blijft. Joris wil geen
+        # thema-wissel als uitkomst van Willekeurig.
         remember_previous()
-        if "--zelfde-balk" not in sys.argv:
-            hidden = set(read_json(HIDDEN, []))
-            pool = [t for t in BUILTIN if t not in hidden and t != theme] or [theme]
-            theme = random.choice(pool)
         for knob in ("hoeken", "ruimte", "effecten", "accent", "modus"):
             set_knob(theme, knob, random.choice(list(KNOBS[knob])))
         fonts = installed_fonts()
         if fonts:
             set_knob(theme, "letter", random.choice(fonts))
-        print(BUILTIN.get(theme, theme))
         apply(theme)
     elif cmd == "bewaar":
         name = " ".join(rest).strip()

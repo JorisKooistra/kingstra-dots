@@ -75,7 +75,7 @@ Item {
     }
     function randomStyle() {
         stijl(["willekeurig"], "Willekeurige stijl", "bash " + quote(scripts + "/stijl.sh") + " terug");
-        applyProc.detail = "Andere balk en andere keuzes";
+        applyProc.detail = "Andere hoeken, ruimte, effecten, kleur en letter";
     }
     function saveStyle() {
         let name = saveName.trim();
