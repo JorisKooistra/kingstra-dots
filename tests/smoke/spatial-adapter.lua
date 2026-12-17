@@ -134,13 +134,29 @@ assert(registered.provider.layout_msg({area=ctx.area,targets={}},"snapshot")==tr
 print('ok - floating-only workspaces can publish an overview without tiled targets')
 
 -- Scratchpad dicht of werkruimte wissel: de camera blijft op de lege plek.
+-- Hyprland geeft eFocusReason als bitvlag (1 << n) door.
 local before = #dispatched
 local tiled = { layout = { name = "lua:hyprscroll2d" } }
-_G.__hyprscroll2d_on_window_active(tiled, 12)
-_G.__hyprscroll2d_on_window_active(tiled, 11)
-_G.__hyprscroll2d_on_window_active(tiled, 14)
+_G.__hyprscroll2d_on_window_active(tiled, 1 << 12)
+_G.__hyprscroll2d_on_window_active(tiled, 1 << 11)
+_G.__hyprscroll2d_on_window_active(tiled, 1 << 14)
 assert(#dispatched == before, "camera followed a focus return from a scratchpad")
-_G.__hyprscroll2d_on_window_active(tiled, 5)
-assert(#dispatched == before + 1 and dispatched[#dispatched].message == "follow",
+-- Launcher dicht: Hyprland geeft focus terug met FFM aan het oude venster.
+local old_window = { address = "0xA1", layout = { name = "lua:hyprscroll2d" } }
+_G.__hyprscroll2d_on_window_active(old_window, 1)
+assert(#dispatched == before, "camera followed the focus return after a launcher closed")
+-- Hetzelfde venster nogmaals actief (zonder toets) laat de camera staan.
+_G.__hyprscroll2d_on_window_active(old_window, 1 << 16)
+_G.__hyprscroll2d_on_window_active(old_window, 1 << 16)
+local after_new = #dispatched
+_G.__hyprscroll2d_on_window_active(old_window, 1 << 18)
+assert(#dispatched == after_new, "refocusing the same window moved the camera")
+-- Klik (CLICK_UP = (1<<6)|(1<<4)) op een ander venster volgt wel.
+local other = { address = "0xB2", layout = { name = "lua:hyprscroll2d" } }
+_G.__hyprscroll2d_on_window_active(other, (1 << 6) | (1 << 4))
+assert(#dispatched == after_new + 1 and dispatched[#dispatched].message == "follow",
     "a click focus should still let the camera follow")
+-- Bewust kiezen met een toets mag ook bij hetzelfde venster.
+_G.__hyprscroll2d_on_window_active(other, 1 << 1)
+assert(#dispatched == after_new + 2, "keybind focus should follow")
 print("ok - closing a scratchpad keeps the camera on an empty spot")

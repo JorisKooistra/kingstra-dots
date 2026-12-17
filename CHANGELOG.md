@@ -4,6 +4,10 @@ Versions follow `YYYY.MM.N` (year, month, release within that month). The curren
 
 ## Unreleased
 
+### Werkvlak springt niet meer terug na openen
+- Een vak omhoog of opzij scrollen en dan iets openen via de launcher liet de camera terugspringen naar het oude, gevulde vak, en het nieuwe venster landde daar ook. Oorzaak: bij het sluiten van de launcher geeft Hyprland de focus terug aan het vorige venster, en het werkvlak volgde die focus. Focus die zo terugkomt (of terugkomt bij hetzelfde venster) verschuift de camera nu niet meer.
+- De uitzonderingen voor werkruimte wisselen, scratchpad dicht en zwevend venster dicht werkten nooit: Hyprland geeft de reden als bitvlag door (2048, 4096, 16384), niet als 11/12/14. Rechtgezet.
+
 ### Modules ronde 2: statusstrook, Super+Tab, Sfeer, wallpaperkiezer en slot
 - Nieuwe modules onder Instellingen › Modules, met een nieuwe groep **Schermvullend**:
   - **Statusstrook**: aan/uit, rand (bij stijl, boven, onder) en hoogte (bij stijl, laag, normaal, hoog).

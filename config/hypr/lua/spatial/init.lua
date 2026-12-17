@@ -477,17 +477,40 @@ local function window_layout_name(window)
 end
 
 -- Hyprland geeft bij window.active een reden mee (Desktop::eFocusReason in
--- v0.56). Als focus alleen terugkeert omdat een scratchpad dichtgaat, je van
--- werkruimte wisselt of een zwevend venster sluit, blijft de camera staan.
--- Anders springt hij van een lege plek terug naar het oude venster.
+-- src/desktop/state/FocusState.hpp). Dat zijn BITVLAGGEN (1 << n), geen
+-- volgnummers: 11/12/14 waren nooit juist. Als focus alleen terugkeert,
+-- blijft de camera staan; anders springt hij van een lege plek terug naar het
+-- oude venster:
+-- * FFM (1 << 0): o.a. als een launcher/menu (layer) sluit, geeft Hyprland
+--   de focus terug aan het vorige venster (refocusLastWindow). Gewone
+--   muisfocus raakt nooit een volledig onzichtbaar venster, dus dit verliest
+--   niets.
+-- * werkruimte wisselen, scratchpad dicht, zwevend venster dicht.
 local CAMERA_KEEPING_FOCUS_REASONS = {
-    [11] = true, -- FOCUS_REASON_WORKSPACE_CHANGE
-    [12] = true, -- FOCUS_REASON_TOGGLE_SPECIAL_WORKSPACE
-    [14] = true, -- FOCUS_REASON_UNMAP_WINDOW_FLOATING
+    1,          -- FOCUS_REASON_FFM (o.a. terug na launcher/menu)
+    2048,       -- FOCUS_REASON_WORKSPACE_CHANGE
+    4096,       -- FOCUS_REASON_TOGGLE_SPECIAL_WORKSPACE
+    16384,      -- FOCUS_REASON_UNMAP_WINDOW_FLOATING
 }
 
+local function has_flag(value, flag)
+    return math.floor(value / flag) % 2 == 1
+end
+
+local last_active_address = nil
+
 local function on_window_active(window, reason)
-    if CAMERA_KEEPING_FOCUS_REASONS[tonumber(reason) or -1] then return end
+    local address = safe_field(window, "address")
+    local same = address ~= nil and address == last_active_address
+    last_active_address = address
+    local r = tonumber(reason) or 0
+    -- Focus die terugkomt bij hetzelfde venster (launcher dicht) verschuift
+    -- de camera niet; alleen bewust kiezen (toets, focuswindow) wel.
+    local explicit = r > 0 and (has_flag(r, 2) or has_flag(r, 4))
+    if same and not explicit then return end
+    for _, flag in ipairs(CAMERA_KEEPING_FOCUS_REASONS) do
+        if r > 0 and has_flag(r, flag) then return end
+    end
     if window_layout_name(window) == "lua:hyprscroll2d" then
         hl.dispatch(hl.dsp.layout("follow"))
     end
@@ -496,7 +519,11 @@ _G.__hyprscroll2d_on_window_active = on_window_active
 
 if not rawget(_G, "__hyprscroll2d_focus_subscription") then
     local ok, subscription = pcall(function()
-        return hl.on("window.active", on_window_active)
+        -- Via de globale naam, zodat een herladen config de nieuwe versie
+        -- gebruikt als het abonnement blijft staan.
+        return hl.on("window.active", function(window, reason)
+            return _G.__hyprscroll2d_on_window_active(window, reason)
+        end)
     end)
     if ok then _G.__hyprscroll2d_focus_subscription = subscription or true end
 end
