@@ -90,8 +90,15 @@ Scope {
                     event.accepted = true;
                 }
 
-                VolumePopup {
+                // Alleen laden zolang het venster open is. VolumePopup heeft
+                // eindeloze animaties (pulserende ring, draaiende achtergrond)
+                // die ook in een verborgen venster blijven lopen; dan tekent
+                // Qt elk frame alle vensters van de bar opnieuw (gemeten:
+                // ~60% CPU in Quickshell en Hyprland, 3 schermen).
+                Loader {
                     anchors.fill: parent
+                    active: volumeWindow.visible
+                    sourceComponent: Component { VolumePopup {} }
                 }
             }
         }

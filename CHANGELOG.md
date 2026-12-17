@@ -4,6 +4,9 @@ Versions follow `YYYY.MM.N` (year, month, release within that month). The curren
 
 ## Unreleased
 
+### Bar gebruikt geen CPU meer als er niets beweegt
+- Quickshell en Hyprland zaten elk rond 60% CPU. Oorzaak: het oude volumepaneel werd op elk scherm altijd geladen, ook dicht, en had eindeloze animaties (pulserende ring, draaiende achtergrond, golf). Zolang er één animatie loopt tekent Qt elk frame alle vensters van de bar opnieuw, en moet Hyprland elk frame alles opnieuw samenstellen. Het paneel laadt nu alleen als het open is.
+
 ### Werkvlak springt niet meer terug na openen
 - Een vak omhoog of opzij scrollen en dan iets openen via de launcher liet de camera terugspringen naar het oude, gevulde vak, en het nieuwe venster landde daar ook. Oorzaak: bij het sluiten van de launcher geeft Hyprland de focus terug aan het vorige venster, en het werkvlak volgde die focus. Focus die zo terugkomt (of terugkomt bij hetzelfde venster) verschuift de camera nu niet meer.
 - De uitzonderingen voor werkruimte wisselen, scratchpad dicht en zwevend venster dicht werkten nooit: Hyprland geeft de reden als bitvlag door (2048, 4096, 16384), niet als 11/12/14. Rechtgezet.
